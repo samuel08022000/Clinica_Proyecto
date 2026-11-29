@@ -2,10 +2,15 @@
 
 namespace App\Services\Administration;
 
+use App\Exceptions\ClinicalOperationException;
 use App\Services\Clinical\ClinicalRoleGuard;
 use App\Services\Clinical\ClinicalSqlException;
+use App\Services\Queues\QueueAnalysisService;
+use App\Services\Queues\QueueMath;
+use App\Services\Queues\ResourceCalendarService;
 use DateInterval;
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\QueryException;
@@ -21,7 +26,7 @@ class ColaMetricaService
 {
     private const EPSILON = 1e-12;
 
-    private const HORAS_RESPALDO_POR_DIA = 8.0;
+    private ?DateTimeImmutable $capture = null;
 
     private const DURACION_DEFECTO_MIN = 30;
 
@@ -35,19 +40,13 @@ class ColaMetricaService
     /**
      * Calcula el número mínimo de servidores necesarios para estabilizar la cola (rho < 1).
      */
-    public function calcularServidoresMinimos(float $lambda, float $mu): int
+    public function calcularServidoresMinimos(?float $lambda, ?float $mu): ?int
     {
-        if ($lambda <= self::EPSILON || $mu <= self::EPSILON) {
-            return 0;
-        }
-
-        $intensidad = $lambda / $mu;
-
-        return (int) floor($intensidad + self::EPSILON) + 1;
+        return (new QueueMath)->minimumServers($lambda, $mu);
     }
 
     /**
-     * Calcula métricas analíticas en estado estable para el modelo M/M/1 (disciplina FIFO).
+     * Calcula métricas analíticas en estado estable para el modelo M/M/1 (orden fijado hipotético).
      *
      * @return array{
      *     modelo: string,
@@ -75,50 +74,13 @@ class ColaMetricaService
      *     recomendacion: string
      * }
      */
-    public function calcularMM1(float $lambda, float $mu): array
+    public function calcularMM1(?float $lambda, ?float $mu): array
     {
-        $lambda = max(0.0, $lambda);
-        $mu = max(0.0, $mu);
-
-        if ($lambda <= self::EPSILON || $mu <= self::EPSILON) {
-            return $this->resultadoSinFlujo('M/M/1', $lambda, $mu, 1);
-        }
-
-        $intensidad = $lambda / $mu;
-        $rho = $intensidad;
-        $cMin = $this->calcularServidoresMinimos($lambda, $mu);
-
-        if ($rho >= 1.0 - self::EPSILON) {
-            return $this->resultadoSaturado('M/M/1', $lambda, $mu, 1, $intensidad, $rho, $cMin);
-        }
-
-        $p0 = 1.0 - $rho;
-        $pEspera = $rho;
-        $denominador = $mu - $lambda;
-        $lq = ($lambda * $lambda) / ($mu * $denominador);
-        $l = $lambda / $denominador;
-        $wqHoras = $lambda / ($mu * $denominador);
-        $wHoras = 1.0 / $denominador;
-
-        return $this->construirResultadoEstable(
-            'M/M/1',
-            $lambda,
-            $mu,
-            1,
-            $intensidad,
-            $rho,
-            $p0,
-            $pEspera,
-            $lq,
-            $l,
-            $wqHoras,
-            $wHoras,
-            $cMin,
-        );
+        return (new QueueMath)->mm1($lambda, $mu);
     }
 
     /**
-     * Calcula métricas analíticas en estado estable para el modelo M/M/c (Erlang C, disciplina FIFO).
+     * Calcula métricas analíticas en estado estable para el modelo M/M/c (Erlang C, escenario hipotético).
      * Cuando $servidores === 1, las fórmulas colapsan exactamente al modelo M/M/1.
      *
      * @return array{
@@ -147,67 +109,9 @@ class ColaMetricaService
      *     recomendacion: string
      * }
      */
-    public function calcularMMc(float $lambda, float $mu, int $servidores): array
+    public function calcularMMc(?float $lambda, ?float $mu, int $servidores): array
     {
-        $lambda = max(0.0, $lambda);
-        $mu = max(0.0, $mu);
-        $servidores = max(0, $servidores);
-        $modelo = $servidores === 1 ? 'M/M/1' : 'M/M/c';
-
-        if ($lambda <= self::EPSILON || $mu <= self::EPSILON) {
-            return $this->resultadoSinFlujo($modelo, $lambda, $mu, $servidores);
-        }
-
-        $intensidad = $lambda / $mu;
-        $cMin = $this->calcularServidoresMinimos($lambda, $mu);
-
-        if ($servidores < 1) {
-            return $this->resultadoSaturado($modelo, $lambda, $mu, 0, $intensidad, null, $cMin);
-        }
-
-        $rho = $lambda / ($servidores * $mu);
-
-        if ($rho >= 1.0 - self::EPSILON) {
-            return $this->resultadoSaturado($modelo, $lambda, $mu, $servidores, $intensidad, $rho, $cMin);
-        }
-
-        $suma = 1.0;
-        $termino = 1.0;
-        for ($n = 1; $n < $servidores; $n++) {
-            $termino = ($termino * $intensidad) / $n;
-            $suma += $termino;
-        }
-
-        $terminoC = ($termino * $intensidad) / $servidores;
-        $colaErlang = $terminoC / (1.0 - $rho);
-        $denominador = $suma + $colaErlang;
-
-        if (! is_finite($denominador) || $denominador <= self::EPSILON) {
-            return $this->resultadoSaturado($modelo, $lambda, $mu, $servidores, $intensidad, $rho, $cMin);
-        }
-
-        $p0 = 1.0 / $denominador;
-        $pEspera = $colaErlang * $p0;
-        $lq = $pEspera * ($rho / (1.0 - $rho));
-        $wqHoras = $lq / $lambda;
-        $wHoras = $wqHoras + (1.0 / $mu);
-        $l = $lq + $intensidad;
-
-        return $this->construirResultadoEstable(
-            $modelo,
-            $lambda,
-            $mu,
-            $servidores,
-            $intensidad,
-            $rho,
-            $p0,
-            $pEspera,
-            $lq,
-            $l,
-            $wqHoras,
-            $wHoras,
-            $cMin,
-        );
+        return (new QueueMath)->mmc($lambda, $mu, $servidores);
     }
 
     /**
@@ -282,95 +186,15 @@ class ColaMetricaService
      * @param  list<array{dia_semana: int, hora_inicio: string, hora_fin: string, pausa_inicio: ?string, pausa_fin: ?string}>  $horarios
      * @param  list<array{fecha_bloqueo: string, hora_inicio: ?string, hora_fin: ?string}>  $bloqueos
      */
-    public function calcularHorasEfectivasMedico(
-        array $horarios,
-        array $bloqueos,
-        string $fechaInicio,
-        string $fechaFin,
-    ): float {
-        if ($horarios === []) {
-            return 0.0;
+    public function calcularHorasEfectivasMedico(array $horarios, array $bloqueos, string $fechaInicio, string $fechaFin): float
+    {
+        $calendar = new ResourceCalendarService;
+        $minutes = 0.0;
+        for ($date = new DateTimeImmutable($fechaInicio); $date->format('Y-m-d') <= $fechaFin; $date = $date->add(new DateInterval('P1D'))) {
+            $minutes += $calendar->day($horarios, $bloqueos, $date->format('Y-m-d'), $this->capture)['minutes'];
         }
 
-        $inicio = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaInicio);
-        $fin = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaFin);
-        if (! $inicio || ! $fin || $fin < $inicio) {
-            return 0.0;
-        }
-
-        /** @var array<int, list<array{0: int, 1: int}>> $intervalosPorDia */
-        $intervalosPorDia = [];
-        foreach ($horarios as $horario) {
-            $dia = (int) $horario['dia_semana'];
-            $hInicio = $this->tiempoASegundos((string) $horario['hora_inicio']);
-            $hFin = $this->tiempoASegundos((string) $horario['hora_fin']);
-            if ($hFin <= $hInicio) {
-                continue;
-            }
-
-            $pInicio = $horario['pausa_inicio'] !== null ? $this->tiempoASegundos((string) $horario['pausa_inicio']) : null;
-            $pFin = $horario['pausa_fin'] !== null ? $this->tiempoASegundos((string) $horario['pausa_fin']) : null;
-
-            if ($pInicio !== null && $pFin !== null && $pFin > $pInicio && $pInicio >= $hInicio && $pFin <= $hFin) {
-                if ($pInicio > $hInicio) {
-                    $intervalosPorDia[$dia][] = [$hInicio, $pInicio];
-                }
-                if ($hFin > $pFin) {
-                    $intervalosPorDia[$dia][] = [$pFin, $hFin];
-                }
-            } else {
-                $intervalosPorDia[$dia][] = [$hInicio, $hFin];
-            }
-        }
-
-        if ($intervalosPorDia === []) {
-            return 0.0;
-        }
-
-        /** @var array<string, list<?array{0: int, 1: int}>> $bloqueosPorFecha */
-        $bloqueosPorFecha = [];
-        foreach ($bloqueos as $bloqueo) {
-            $fecha = (string) $bloqueo['fecha_bloqueo'];
-            if ($bloqueo['hora_inicio'] === null || $bloqueo['hora_fin'] === null) {
-                $bloqueosPorFecha[$fecha][] = null;
-            } else {
-                $bInicio = $this->tiempoASegundos((string) $bloqueo['hora_inicio']);
-                $bFin = $this->tiempoASegundos((string) $bloqueo['hora_fin']);
-                if ($bFin > $bInicio) {
-                    $bloqueosPorFecha[$fecha][] = [$bInicio, $bFin];
-                }
-            }
-        }
-
-        $totalSegundos = 0;
-        $unDia = new DateInterval('P1D');
-        for ($cursor = $inicio; $cursor <= $fin; $cursor = $cursor->add($unDia)) {
-            $isoDia = (int) $cursor->format('N');
-            if (! isset($intervalosPorDia[$isoDia])) {
-                continue;
-            }
-
-            $segmentos = $intervalosPorDia[$isoDia];
-            $claveFecha = $cursor->format('Y-m-d');
-            if (isset($bloqueosPorFecha[$claveFecha])) {
-                foreach ($bloqueosPorFecha[$claveFecha] as $bloqueoDia) {
-                    if ($bloqueoDia === null) {
-                        $segmentos = [];
-                        break;
-                    }
-                    $segmentos = $this->restarIntervalo($segmentos, $bloqueoDia[0], $bloqueoDia[1]);
-                    if ($segmentos === []) {
-                        break;
-                    }
-                }
-            }
-
-            foreach ($segmentos as [$segInicio, $segFin]) {
-                $totalSegundos += max(0, $segFin - $segInicio);
-            }
-        }
-
-        return round($totalSegundos / 3600.0, 4);
+        return round($minutes / 60, 4);
     }
 
     /**
@@ -427,56 +251,71 @@ class ColaMetricaService
 
     private function consultarPanel(array $filtros, bool $avanzado): array
     {
-        $this->roles->require('ROL004');
+        $actor = $this->roles->require('ROL004');
+        $analysis = new QueueAnalysisService;
 
         try {
             $db = $this->db();
-            $fechaHoy = $this->fechaClinicaActual($db);
-
-            $fechaFinExplicita = $filtros['fecha_fin'] ?? null;
-            $fechaInicioExplicita = $filtros['fecha_inicio'] ?? null;
-            $fechaFin = $this->resolverFecha($fechaFinExplicita, $fechaHoy);
-            $fechaInicioPorDefecto = $this->restarDias($fechaFin, 29);
-            $fechaInicio = $this->resolverFecha($fechaInicioExplicita, $fechaInicioPorDefecto);
-            if ($fechaInicio > $fechaFin) {
-                if ($fechaFinExplicita === null || $fechaFinExplicita === '') {
-                    $fechaFin = $fechaInicio;
-                } else {
-                    $fechaInicio = $fechaFin;
-                }
+            if ($db->transactionLevel() !== 0) {
+                throw new ClinicalOperationException(503, 'El análisis requiere una captura de lectura independiente.', 'CAPTURA_NO_DISPONIBLE');
             }
 
-            $especialidadFiltro = isset($filtros['especialidad']) && $filtros['especialidad'] !== '' ? (string) $filtros['especialidad'] : null;
-            $medicoFiltro = isset($filtros['medico']) && $filtros['medico'] !== '' ? (string) $filtros['medico'] : null;
+            return $db->transaction(function (Connection $db) use ($analysis, $filtros, $actor, $avanzado): array {
+                $db->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+                $this->capture = (new DateTimeImmutable($db->scalar('SELECT transaction_timestamp()::text')))->setTimezone(new DateTimeZone('America/La_Paz'));
+                $fechaHoy = $this->fechaClinicaActual($db);
 
-            $especialidades = $this->consultarEspecialidades($db);
-            $medicos = $this->consultarMedicos($db);
-            $vinculos = $this->consultarVinculos($db);
-            $horarios = $this->consultarHorariosActivos($db);
-            $bloqueos = $this->consultarBloqueosEnRango($db, $fechaInicio, $fechaFin);
-            $citasDiarias = $this->consultarCitasDiarias($db, $fechaInicio, $fechaFin, $especialidadFiltro, $medicoFiltro);
-            $espera = $this->consultarEsperaActual(
-                $db,
-                $avanzado ? $especialidadFiltro : null,
-                $avanzado ? $medicoFiltro : null,
-            );
+                $fechaFinExplicita = $filtros['fecha_fin'] ?? null;
+                $fechaInicioExplicita = $filtros['fecha_inicio'] ?? null;
+                $fechaFin = $this->resolverFecha($fechaFinExplicita, $fechaHoy);
+                $fechaInicioPorDefecto = $this->restarDias($fechaFin, 29);
+                $fechaInicio = $this->resolverFecha($fechaInicioExplicita, $fechaInicioPorDefecto);
+                if ($fechaInicio > $fechaFin) {
+                    if ($fechaFinExplicita === null || $fechaFinExplicita === '') {
+                        $fechaFin = $fechaInicio;
+                    } else {
+                        $fechaInicio = $fechaFin;
+                    }
+                }
 
-            return $this->ensamblarPanel(
-                $fechaHoy,
-                $fechaInicio,
-                $fechaFin,
-                $especialidadFiltro,
-                $medicoFiltro,
-                $especialidades,
-                $medicos,
-                $vinculos,
-                $horarios,
-                $bloqueos,
-                $citasDiarias,
-                $espera,
-                $filtros,
-                $avanzado,
-            );
+                $fechaFin = min($fechaFin, $fechaHoy);
+                $fechaInicio = min($fechaInicio, $fechaFin);
+
+                $especialidadFiltro = isset($filtros['especialidad']) && $filtros['especialidad'] !== '' ? (string) $filtros['especialidad'] : null;
+                $medicoFiltro = isset($filtros['medico']) && $filtros['medico'] !== '' ? (string) $filtros['medico'] : null;
+
+                $especialidades = $this->consultarEspecialidades($db);
+                $medicos = $this->consultarMedicos($db);
+                $vinculos = $this->consultarVinculos($db);
+                $horarios = $this->consultarHorariosActivos($db);
+                $bloqueos = $this->consultarBloqueosEnRango($db, $fechaInicio, $fechaFin);
+                $observed = $analysis->observe($db, ['fecha_inicio' => $fechaInicio, 'fecha_fin' => $fechaFin, 'especialidad' => $especialidadFiltro, 'medico' => $medicoFiltro], $horarios, $bloqueos, $this->capture);
+                $citasDiarias = $observed['diarias'];
+                $espera = $this->consultarEsperaActual(
+                    $db,
+                    $avanzado ? $especialidadFiltro : null,
+                    $avanzado ? $medicoFiltro : null,
+                );
+
+                $panel = $this->ensamblarPanel(
+                    $fechaHoy,
+                    $fechaInicio,
+                    $fechaFin,
+                    $especialidadFiltro,
+                    $medicoFiltro,
+                    $especialidades,
+                    $medicos,
+                    $vinculos,
+                    $horarios,
+                    $bloqueos,
+                    $citasDiarias,
+                    $espera,
+                    $filtros,
+                    $avanzado,
+                );
+
+                return $analysis->enrich($panel, $observed, $db, $filtros, $actor->cod_usu, $avanzado);
+            });
         } catch (QueryException $error) {
             throw ClinicalSqlException::fromQuery($error);
         }
@@ -633,8 +472,12 @@ class ColaMetricaService
                 count($stats['fechas']),
             );
 
-            $lambda = $horasEfectivas > self::EPSILON ? ($stats['llegadas'] / $horasEfectivas) : 0.0;
-            $metricas = $this->calcularMMc($lambda, $muPromedio, $servidores);
+            $lambda = $horasEfectivas > self::EPSILON ? ($stats['llegadas'] / $horasEfectivas) : null;
+            $resources = [];
+            foreach ($activosEsp as $index => $v) {
+                $resources[] = ['doctor' => $v['cod_med'], 'hours' => $horasProgramadasPorMedico[$v['cod_med']] ?? 0, 'mu' => $musActivos[$index]];
+            }
+            $metricas = $servidores === 1 ? $this->calcularMM1($lambda, $muPromedio) : $this->aggregateMetrics($resources, $stats['llegadas']);
 
             $porEspecialidad[] = [
                 'cod_esp' => $codEsp,
@@ -646,6 +489,7 @@ class ColaMetricaService
                 'horas_efectivas' => $horasEfectivas,
                 'base_horas' => $baseHoras,
                 'mu_promedio' => $muPromedio,
+                'capacidad_nominal' => (new ResourceCalendarService)->nominal($resources),
                 'duracion_sugerida' => $duracionSugerida,
                 'en_espera_hoy' => $espera['por_especialidad'][$codEsp]['total'] ?? 0,
                 'observado' => $this->resumenObservado($stats),
@@ -687,6 +531,15 @@ class ColaMetricaService
                 $especialidadFiltro,
             );
             $mu = 60.0 / $duracionMin;
+            if ($especialidadFiltro === null) {
+                $durations = [];
+                foreach ($vinculosMed as $v) {
+                    $durations[] = $this->resolverDuracionEfectiva($v['duracion_vinculo'], $med['duracion_consulta_min'], $v['duracion_especialidad']);
+                }
+                if (count(array_unique($durations)) > 1) {
+                    $mu = null;
+                }
+            }
 
             [$horasEfectivas, $baseHoras] = $this->resolverHorasEfectivas(
                 $horasProgramadasPorMedico[$codMed] ?? 0.0,
@@ -694,7 +547,7 @@ class ColaMetricaService
                 count($stats['fechas']),
             );
 
-            $lambda = $horasEfectivas > self::EPSILON ? ($stats['llegadas'] / $horasEfectivas) : 0.0;
+            $lambda = $horasEfectivas > self::EPSILON ? ($stats['llegadas'] / $horasEfectivas) : null;
             $metricas = $this->calcularMM1($lambda, $mu);
 
             $nombresEspecialidades = [];
@@ -714,6 +567,7 @@ class ColaMetricaService
                 'habilitado' => $med['habilitado'],
                 'especialidades_texto' => $nombresEspecialidades !== [] ? implode(', ', array_unique($nombresEspecialidades)) : 'Sin especialidad activa',
                 'duracion_minutos' => $duracionMin,
+                'capacidad_nominal' => $mu === null ? null : $horasEfectivas * $mu,
                 'llegadas' => $stats['llegadas'],
                 'atendidas' => $stats['atendidas'],
                 'horas_efectivas' => $horasEfectivas,
@@ -867,28 +721,15 @@ class ColaMetricaService
             ];
         }
 
-        $medicosActivosEnAmbito = array_values(array_filter(
-            $porMedico,
-            static fn (array $m): bool => ($medicosPorCodigo[$m['cod_med']]['habilitado'] ?? false) === true,
-        ));
-
-        $servidores = count($medicosActivosEnAmbito);
-        $sumaHoras = 0.0;
-        $sumaMu = 0.0;
-        foreach ($medicosActivosEnAmbito as $filaMed) {
-            $sumaHoras += $horasProgramadasPorMedico[$filaMed['cod_med']] ?? 0.0;
-            $sumaMu += (float) $filaMed['metricas']['mu'];
+        $resources = [];
+        foreach ($porMedico as $m) {
+            if (($medicosPorCodigo[$m['cod_med']]['habilitado'] ?? false) === true) {
+                $resources[] = ['doctor' => $m['cod_med'], 'hours' => $m['horas_efectivas'], 'mu' => $m['metricas']['mu']];
+            }
         }
-
-        $muPromedio = $servidores > 0 ? ($sumaMu / $servidores) : (60.0 / self::DURACION_DEFECTO_MIN);
-        $horasPorServidor = $servidores > 0 ? ($sumaHoras / $servidores) : 0.0;
-        [$horasEfectivas, $baseHoras] = $this->resolverHorasEfectivas(
-            $horasPorServidor,
-            $agregadoGlobal['llegadas'],
-            count($agregadoGlobal['fechas']),
-        );
-        $lambda = $horasEfectivas > self::EPSILON ? ($agregadoGlobal['llegadas'] / $horasEfectivas) : 0.0;
-        $metricas = $this->calcularMMc($lambda, $muPromedio, $servidores);
+        $horasEfectivas = array_sum(array_column($resources, 'hours'));
+        $baseHoras = $horasEfectivas > 0 ? 'horarios' : 'sin_horarios';
+        $metricas = $this->aggregateMetrics($resources, $agregadoGlobal['llegadas']);
 
         $ambito = 'Clínica completa';
         if ($especialidadFiltro !== null && isset($especialidadesPorCodigo[$especialidadFiltro])) {
@@ -983,7 +824,7 @@ class ColaMetricaService
         $duracionBase = $muGlobal > self::EPSILON
             ? max(5, min(180, (int) round(60.0 / $muGlobal)))
             : (int) ($especialidades[0]['duracion_consulta_min'] ?? self::DURACION_DEFECTO_MIN);
-        $servidoresBase = max(1, min(self::MAX_SERVIDORES_SIMULADOR, (int) ($metricasGlobales['servidores'] ?? 1)));
+        $servidoresBase = 1; // Hypothetical simultaneous servers, not the number of registered physicians.
         $lambdaGlobal = (float) ($metricasGlobales['lambda'] ?? 0.0);
 
         $esReferencia = false;
@@ -1015,171 +856,21 @@ class ColaMetricaService
     /**
      * @return array<string, mixed>
      */
-    private function construirResultadoEstable(
-        string $modelo,
-        float $lambda,
-        float $mu,
-        int $servidores,
-        float $intensidad,
-        float $rho,
-        float $p0,
-        float $pEspera,
-        float $lq,
-        float $l,
-        float $wqHoras,
-        float $wHoras,
-        int $cMin,
-    ): array {
-        if ($rho > 0.85) {
-            $estado = 'alerta_congestion';
-            $etiqueta = 'Alerta: Alta Congestión';
-            $recomendacion = sprintf(
-                'La utilización alcanza %.1f%% (> 85%%). Evalúa habilitar %d médicos activos o revisar la duración de consulta para reducir la espera en cola.',
-                $rho * 100.0,
-                $servidores + 1,
-            );
-        } elseif ($rho >= 0.70) {
-            $estado = 'estable';
-            $etiqueta = 'Estable (Carga Moderada)';
-            $recomendacion = sprintf(
-                'Operación estable con %.1f%% de utilización. Monitorea picos horarios para evitar superar el umbral de congestión del 85%%.',
-                $rho * 100.0,
-            );
-        } else {
-            $estado = 'optimo';
-            $etiqueta = 'Óptimo / Holgado';
-            $recomendacion = sprintf(
-                'Capacidad holgada con %.1f%% de utilización y espera teórica estimada de %.1f min.',
-                $rho * 100.0,
-                $wqHoras * 60.0,
-            );
-        }
-
-        return [
-            'modelo' => $modelo,
-            'lambda' => $lambda,
-            'mu' => $mu,
-            'servidores' => $servidores,
-            'capacidad_total' => $servidores * $mu,
-            'intensidad_trafico' => $intensidad,
-            'rho' => $rho,
-            'rho_porcentaje' => $rho * 100.0,
-            'es_estable' => true,
-            'estado' => $estado,
-            'etiqueta' => $etiqueta,
-            'p0' => $p0,
-            'p0_porcentaje' => $p0 * 100.0,
-            'p_espera' => $pEspera,
-            'p_espera_porcentaje' => $pEspera * 100.0,
-            'lq' => $lq,
-            'l' => $l,
-            'wq_horas' => $wqHoras,
-            'wq_minutos' => $wqHoras * 60.0,
-            'w_horas' => $wHoras,
-            'w_minutos' => $wHoras * 60.0,
-            'servidores_minimos' => $cMin,
-            'recomendacion' => $recomendacion,
-        ];
-    }
 
     /**
      * @return array<string, mixed>
      */
-    private function resultadoSinFlujo(string $modelo, float $lambda, float $mu, int $servidores): array
-    {
-        $capacidad = $servidores * $mu;
-        $rho = ($mu > self::EPSILON && $servidores > 0) ? 0.0 : null;
-
-        return [
-            'modelo' => $modelo,
-            'lambda' => $lambda,
-            'mu' => $mu,
-            'servidores' => $servidores,
-            'capacidad_total' => $capacidad,
-            'intensidad_trafico' => $mu > self::EPSILON ? 0.0 : null,
-            'rho' => $rho,
-            'rho_porcentaje' => $rho !== null ? 0.0 : null,
-            'es_estable' => false,
-            'estado' => 'sin_flujo',
-            'etiqueta' => 'Sin flujo suficiente',
-            'p0' => null,
-            'p0_porcentaje' => null,
-            'p_espera' => null,
-            'p_espera_porcentaje' => null,
-            'lq' => null,
-            'l' => null,
-            'wq_horas' => null,
-            'wq_minutos' => null,
-            'w_horas' => null,
-            'w_minutos' => null,
-            'servidores_minimos' => 0,
-            'recomendacion' => 'No se registró flujo suficiente en el periodo evaluado para estimar tiempos de espera en estado estable.',
-        ];
-    }
 
     /**
      * @return array<string, mixed>
      */
-    private function resultadoSaturado(
-        string $modelo,
-        float $lambda,
-        float $mu,
-        int $servidores,
-        float $intensidad,
-        ?float $rho,
-        int $cMin,
-    ): array {
-        $etiquetaMedicos = $cMin === 1 ? '1 médico activo' : $cMin.' médicos activos';
-        $recomendacion = sprintf(
-            'Con una llegada de %.2f pac/h y servicio de %.2f pac/h por médico, se requieren al menos %s para estabilizar la cola (ρ < 100%%).',
-            $lambda,
-            $mu,
-            $etiquetaMedicos,
-        );
-
-        return [
-            'modelo' => $modelo,
-            'lambda' => $lambda,
-            'mu' => $mu,
-            'servidores' => $servidores,
-            'capacidad_total' => $servidores * $mu,
-            'intensidad_trafico' => $intensidad,
-            'rho' => $rho,
-            'rho_porcentaje' => $rho !== null ? $rho * 100.0 : null,
-            'es_estable' => false,
-            'estado' => 'saturado',
-            'etiqueta' => 'Saturado (Inestable)',
-            'p0' => null,
-            'p0_porcentaje' => null,
-            'p_espera' => null,
-            'p_espera_porcentaje' => null,
-            'lq' => null,
-            'l' => null,
-            'wq_horas' => null,
-            'wq_minutos' => null,
-            'w_horas' => null,
-            'w_minutos' => null,
-            'servidores_minimos' => $cMin,
-            'recomendacion' => $recomendacion,
-        ];
-    }
 
     /**
      * @return array{0: float, 1: string}
      */
     private function resolverHorasEfectivas(float $horasProgramadas, int $llegadas, int $diasConActividad): array
     {
-        if ($horasProgramadas > self::EPSILON) {
-            return [round($horasProgramadas, 4), 'horarios'];
-        }
-
-        if ($llegadas > 0) {
-            $dias = max(1, $diasConActividad);
-
-            return [round($dias * self::HORAS_RESPALDO_POR_DIA, 4), 'respaldo_8h'];
-        }
-
-        return [0.0, 'sin_horarios'];
+        return $horasProgramadas > self::EPSILON ? [round($horasProgramadas, 4), 'horarios'] : [0.0, 'sin_horarios'];
     }
 
     private function resolverDuracionEfectiva(?int $duracionVinculo, ?int $duracionMedico, int $duracionEspecialidad): int
@@ -1358,7 +1049,7 @@ class ColaMetricaService
             return $fecha;
         }
 
-        return (new DateTimeImmutable('now', new \DateTimeZone('America/La_Paz')))->format('Y-m-d');
+        return (new DateTimeImmutable('now', new DateTimeZone('America/La_Paz')))->format('Y-m-d');
     }
 
     private function resolverFecha(?string $valor, string $defecto): string
@@ -1502,93 +1193,6 @@ class ColaMetricaService
     /**
      * @return list<array<string, string|int|float>>
      */
-    private function consultarCitasDiarias(
-        Connection $db,
-        string $fechaInicio,
-        string $fechaFin,
-        ?string $especialidad,
-        ?string $medico,
-    ): array {
-        $sql = <<<'SQL'
-                SELECT c.cod_esp, c.cod_med, c.fecha::text AS fecha,
-                       COUNT(*) AS llegadas,
-                       COUNT(*) FILTER (WHERE c.estado = 'Atendida') AS atendidas,
-                       COUNT(*) FILTER (
-                           WHERE c.estado = 'Atendida'
-                             AND isfinite(c.hora_llegada_checkin) AND isfinite(c.fecha_atencion)
-                             AND c.hora_llegada_checkin IS NOT NULL
-                             AND c.fecha_atencion IS NOT NULL
-                             AND c.fecha_atencion >= c.hora_llegada_checkin
-                             AND EXTRACT(EPOCH FROM (c.fecha_atencion - c.hora_llegada_checkin)) <= 43200
-                       ) AS muestra_empirica,
-                       COALESCE(SUM(EXTRACT(EPOCH FROM (c.fecha_atencion - c.hora_llegada_checkin)) / 60.0) FILTER (
-                           WHERE c.estado = 'Atendida'
-                             AND isfinite(c.hora_llegada_checkin) AND isfinite(c.fecha_atencion)
-                             AND c.hora_llegada_checkin IS NOT NULL
-                             AND c.fecha_atencion IS NOT NULL
-                             AND c.fecha_atencion >= c.hora_llegada_checkin
-                             AND EXTRACT(EPOCH FROM (c.fecha_atencion - c.hora_llegada_checkin)) <= 43200
-                       ), 0) AS suma_w_empirico_min,
-                       COUNT(espera) AS muestra_espera, COALESCE(SUM(espera), 0) AS suma_espera,
-                       COUNT(consulta) AS muestra_consulta, COALESCE(SUM(consulta), 0) AS suma_consulta,
-                       COALESCE(SUM(programada) FILTER (WHERE consulta IS NOT NULL), 0) AS suma_programada,
-                       COUNT(total) AS muestra_total, COALESCE(SUM(total), 0) AS suma_total
-                FROM (
-                    SELECT cod_esp, cod_med, fecha, estado, hora_llegada_checkin, fecha_atencion,
-                        CASE WHEN estado IN ('En Espera', 'Atendida')
-                              AND isfinite(hora_llegada_checkin) AND isfinite(hora_inicio_atencion)
-                              AND hora_inicio_atencion >= hora_llegada_checkin
-                              AND hora_inicio_atencion <= statement_timestamp()
-                              AND (fecha_atencion IS NULL OR fecha_atencion >= hora_inicio_atencion)
-                             THEN EXTRACT(EPOCH FROM (hora_inicio_atencion - hora_llegada_checkin)) / 60 END AS espera,
-                        CASE WHEN estado = 'Atendida' AND fecha_atencion >= hora_inicio_atencion
-                              AND isfinite(hora_inicio_atencion) AND isfinite(fecha_atencion)
-                              AND fecha_atencion <= statement_timestamp()
-                              AND (hora_llegada_checkin IS NULL OR hora_inicio_atencion >= hora_llegada_checkin)
-                             THEN EXTRACT(EPOCH FROM (fecha_atencion - hora_inicio_atencion)) / 60 END AS consulta,
-                        EXTRACT(EPOCH FROM (hora_fin - hora_inicio)) / 60 AS programada,
-                        CASE WHEN estado = 'Atendida' AND fecha_atencion >= hora_llegada_checkin
-                              AND isfinite(hora_llegada_checkin) AND isfinite(fecha_atencion)
-                              AND fecha_atencion <= statement_timestamp()
-                             THEN EXTRACT(EPOCH FROM (fecha_atencion - hora_llegada_checkin)) / 60 END AS total
-                    FROM public.citas
-                    WHERE fecha BETWEEN ? AND ?
-                ) c
-                WHERE (c.estado IN ('En Espera', 'Atendida') OR c.hora_llegada_checkin IS NOT NULL)
-                SQL;
-
-        $bindings = [$fechaInicio, $fechaFin];
-        if ($especialidad !== null) {
-            $sql .= ' AND c.cod_esp = ?';
-            $bindings[] = $especialidad;
-        }
-        if ($medico !== null) {
-            $sql .= ' AND c.cod_med = ?';
-            $bindings[] = $medico;
-        }
-
-        $sql .= ' GROUP BY c.cod_esp, c.cod_med, c.fecha';
-
-        $rows = $db->select($sql, $bindings);
-
-        return array_map(static fn (object $r): array => [
-            'cod_esp' => (string) $r->cod_esp,
-            'cod_med' => (string) $r->cod_med,
-            'fecha' => (string) $r->fecha,
-            'llegadas' => (int) $r->llegadas,
-            'atendidas' => (int) $r->atendidas,
-            'muestra_empirica' => (int) $r->muestra_empirica,
-            'suma_w_empirico_min' => (float) $r->suma_w_empirico_min,
-            'muestra_espera' => (int) $r->muestra_espera,
-            'suma_espera' => (float) $r->suma_espera,
-            'muestra_consulta' => (int) $r->muestra_consulta,
-            'suma_consulta' => (float) $r->suma_consulta,
-            'suma_programada' => (float) $r->suma_programada,
-            'muestra_total' => (int) $r->muestra_total,
-            'suma_total' => (float) $r->suma_total,
-        ], $rows);
-    }
-
     private function consultarEsperaActual(
         Connection $db,
         ?string $especialidad,
@@ -1596,7 +1200,7 @@ class ColaMetricaService
     ): array {
         $meta = max(1, (int) config('app.wait_target_minutes'));
         $demoraElevada = max($meta, (int) config('app.wait_high_delay_minutes'));
-        $captura = Date::now('America/La_Paz');
+        $captura = $this->capture ?? Date::now('America/La_Paz');
         $bindings = [$meta * 60, $demoraElevada * 60, $captura->format('Y-m-d H:i:s.uP')];
         $filtros = '';
         if ($especialidad !== null) {
@@ -1657,5 +1261,21 @@ class ColaMetricaService
         }
 
         return $resultado;
+    }
+
+    /** Independent schedules: integrated capacity and load only; no invented global waiting time. */
+    private function aggregateMetrics(array $resources, int $arrivals): array
+    {
+        $capacity = (new ResourceCalendarService)->nominal($resources);
+        $rho = $capacity !== null && $capacity > 0 ? $arrivals / $capacity : null;
+
+        return array_replace((new QueueMath)->mmc(null, null, 0), [
+            'modelo' => 'Agendas independientes', 'uso' => 'agregado_sin_cola_compartida',
+            'servidores' => count($resources), 'capacidad_nominal' => $capacity,
+            'rho' => $rho, 'rho_porcentaje' => $rho === null ? null : 100 * $rho,
+            'estado' => $capacity === null ? 'servicio_desconocido' : ($capacity <= 0 ? 'sin_capacidad' : ($arrivals === 0 ? 'sin_demanda' : 'agregado')),
+            'etiqueta' => 'Carga nominal agregada; no se estima espera global',
+            'recomendacion' => 'Analizar por médico. No se ha demostrado una cola común de profesionales simultáneos, compatibles y homogéneos.',
+        ]);
     }
 }

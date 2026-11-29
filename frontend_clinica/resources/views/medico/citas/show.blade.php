@@ -62,4 +62,5 @@
     <section class="a-stack" aria-labelledby="analisis-cita"><div class="m-section-heading"><div><h2 id="analisis-cita">Análisis asociados</h2><p class="a-help">Solicitudes y resultados textuales autorizados.</p></div>@if($canRequestAnalysis)<x-admin.button variant="secondary" :href="route('medico.analisis.index', $appointment['codCit'])">Abrir análisis</x-admin.button>@endif</div>
         @if(count($analisis))<div class="m-record-list">@foreach($analisis as $item)<a href="{{ route('medico.analisis.index', $appointment['codCit']) }}#{{ $item['codAna'] }}"><span><strong>{{ $item['tipoAnalisis'] }}</strong><small>{{ $item['codAna'] }} · {{ $item['fechaRegistro'] }}</small></span><x-admin.badge :value="$item['estado']" /></a>@endforeach</div>@else<x-admin.empty title="Sin análisis" description="No hay solicitudes asociadas a esta cita." />@endif
     </section>
+<x-queue-tracker :endpoint="route('medico.seguimiento', ['fecha' => $appointment['fecha']])" />
 @endsection

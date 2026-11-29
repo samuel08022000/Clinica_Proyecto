@@ -13,7 +13,7 @@
     </div>
 
     <div class="pac-cita__side">
-        <span class="pac-badge pac-badge--{{ $cita['estadoClase'] }}">{{ $cita['estadoTexto'] }}</span>
+        <span data-appointment-state="{{ $cita['codCit'] }}" class="pac-badge pac-badge--{{ $cita['estadoClase'] }}">{{ $cita['estadoTexto'] }}</span>
 
         @unless (request()->routeIs('paciente.citas.show'))
             <a class="pac-more" href="{{ route('paciente.citas.show', $cita['codCit']) }}">Ver detalle <x-admin.icon name="arrow" /></a>
@@ -25,3 +25,5 @@
         @endif
     </div>
 </article>
+
+<x-queue-tracker :endpoint="route('paciente.seguimiento')" :appointment="$cita['codCit']" />

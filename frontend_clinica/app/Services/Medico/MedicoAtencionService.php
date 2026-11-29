@@ -135,7 +135,7 @@ final class MedicoAtencionService
             if (! $db->scalar($sql, [$code, $user->cod_usu])) {
                 throw new ClinicalOperationException(
                     409,
-                    $start ? 'Solo puede iniciarse una cita en espera con check-in válido y sin inicio previo.'
+                    $start ? 'No se pudo iniciar: verifica el check-in y que no tengas otra consulta en curso.'
                         : 'Solo puede finalizarse una atención iniciada y pendiente de cierre.',
                     'ATENCION_NO_PERMITIDA',
                 );

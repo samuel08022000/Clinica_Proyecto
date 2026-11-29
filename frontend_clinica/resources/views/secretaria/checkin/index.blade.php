@@ -24,4 +24,5 @@
     <section class="a-stack r-checkin-help"><h2>Recepción con lector QR</h2><p>Selecciona el campo y escanea. Un lector que actúe como teclado puede enviar con Enter. La validación y el registro se confirman juntos en el servidor.</p><p class="a-help">El paciente recibirá una notificación de su llegada. El mismo QR no registra una segunda llegada.</p></section>
     </div>
     </div>
+<x-queue-tracker :endpoint="route('secretaria.seguimiento')" />
 @endsection

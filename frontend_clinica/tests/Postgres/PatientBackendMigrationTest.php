@@ -33,12 +33,7 @@ final class PatientBackendMigrationTest extends TestCase
         }
         $this->fixturePassword = bin2hex(random_bytes(18));
         $this->withoutVite();
-        $this->owner = new PDO(
-            'pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests',
-            'clinica_owner',
-            getenv('CLINICAL_OWNER_PASSWORD'),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-        );
+        $this->owner = $this->clinicalTestOwner();
     }
 
     protected function tearDown(): void

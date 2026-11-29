@@ -10,7 +10,7 @@
 
     @include('paciente._cita', ['cita' => $cita, 'mostrarAcciones' => false])
     @if (! empty($qrBase64))
-        <section class="pac-panel pac-pass" aria-labelledby="qr-cita-title">
+        <section class="pac-panel pac-pass" data-queue-confirmed-only="{{ $cita['codCit'] }}" aria-labelledby="qr-cita-title">
             <div>
                 <h2 id="qr-cita-title">Pase QR de confirmación</h2>
                 <p>Presenta este código en recepción al llegar a la clínica.</p>

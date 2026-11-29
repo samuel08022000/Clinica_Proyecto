@@ -6,6 +6,7 @@ use App\Exceptions\AuthDomainException;
 use App\Exceptions\ClinicalOperationException;
 use App\Models\Usuario;
 use App\Services\Administration\AdministrationService;
+use App\Services\Administration\AgendaPlanningService;
 use App\Services\Administration\DashboardService;
 use App\Services\Auth\AccountStatusService;
 use Illuminate\Database\QueryException;
@@ -64,6 +65,17 @@ class AdministracionPanelTest extends TestCase
             ];
         });
         $this->app->instance(AccountStatusService::class, $accounts);
+
+        $agendas = Mockery::mock(AgendaPlanningService::class);
+        $agendas->shouldReceive('page')->andReturnUsing(function (array $filters): array {
+            $doctor = empty($filters['medico']) ? null : F::doctor();
+
+            return ['doctors' => [F::doctor()], 'doctor' => $doctor, 'schedules' => $doctor ? [F::schedule()] : [],
+                'specialties' => [], 'selectedSpecialty' => null, 'statistics' => null, 'recommendation' => null,
+                'planningDate' => '2026-11-29', 'capturedAt' => new \DateTimeImmutable('2026-11-28T14:00:00-04:00'),
+                'period' => ['days' => 30, 'from' => '2026-10-30', 'to' => '2026-11-28'], 'filters' => $filters];
+        });
+        $this->app->instance(AgendaPlanningService::class, $agendas);
 
         $adminService = Mockery::mock(AdministrationService::class);
         $adminService->shouldReceive('request')->andReturnUsing(function (string $method, string $path, array $data = []): array {

@@ -24,7 +24,7 @@
         </div>
         @if($queues)
             <details class="ad-filter-extras" @if(!empty($filters['especialidad']) || !empty($filters['medico']) || $errors->hasAny(['especialidad', 'medico'])) open @endif>
-                <summary>Filtros de colas</summary>
+                <summary>Filtrar atención</summary>
                 <div class="ad-filter-fields">
                     @foreach(['especialidad' => ['Especialidad', 'especialidades', 'codEsp', 'nombreEspecialidad'], 'medico' => ['Médico', 'medicos', 'codMed', 'nombreCompleto']] as $field => [$label, $catalog, $code, $name])
                         <div class="ad-period-control">

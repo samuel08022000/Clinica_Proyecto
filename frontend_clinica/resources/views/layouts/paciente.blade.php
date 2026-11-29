@@ -4,7 +4,7 @@
 
 @section('content')
     <header class="pac-topbar">
-        <div class="pac-topbar__inner">
+        <div class="pac-topbar__inner" data-queue-sensitive>
             <a class="brand" href="{{ route('paciente.home') }}" aria-label="Ir al inicio del paciente">
                 <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
                 <span>{{ config('clinic.identity.short_name') }}<small>Portal del paciente</small></span>
@@ -39,7 +39,7 @@
             @endforeach
         </nav>
 
-        <main id="contenido-principal" class="pac-main">
+        <main id="contenido-principal" class="pac-main" data-queue-page data-queue-sensitive>
             @include('layouts.alerts')
 
             @isset($errorServicio)

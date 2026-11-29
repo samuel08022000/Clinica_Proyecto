@@ -37,12 +37,7 @@ final class EndToEndClinicWorkflowTest extends TestCase
             'session.connection' => 'sqlite',
             'mail.default' => 'array',
         ]);
-        $this->owner = new PDO(
-            'pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests',
-            'clinica_owner',
-            getenv('CLINICAL_OWNER_PASSWORD'),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
+        $this->owner = $this->clinicalTestOwner();
     }
 
     #[Test]
@@ -141,8 +136,8 @@ final class EndToEndClinicWorkflowTest extends TestCase
         // Horario hoy para Med A y mañana para Med B + bloqueo futuro en Med B sin citas.
         $this->post("/administracion/agendas/$medA/horarios", [
             'diaSemana' => $dayOfWeekToday,
-            'horaInicio' => '08:00',
-            'horaFin' => '23:00',
+            'horaInicio' => '08:29',
+            'horaFin' => '23:59',
         ])->assertRedirect();
         $this->post("/administracion/agendas/$medB/horarios", [
             'diaSemana' => $dayOfWeekTomorrow,
@@ -168,17 +163,7 @@ final class EndToEndClinicWorkflowTest extends TestCase
         );
         $slotToday->execute([$medA, $todayClinic->toDateString()]);
         $slotTodayCode = $slotToday->fetchColumn();
-        if (! $slotTodayCode) {
-            $codHorToday = (string) $this->owner->query(
-                'SELECT cod_hor FROM horarios WHERE cod_med = '.$this->owner->quote($medA).' LIMIT 1'
-            )->fetchColumn();
-            $d = $todayClinic->toDateString();
-            $ins = $this->owner->prepare(
-                'INSERT INTO slots_agenda (cod_hor, cod_med, cod_esp, inicio_at, fin_at) VALUES (?, ?, ?, ?::timestamp, ?::timestamp) RETURNING cod_slot'
-            );
-            $ins->execute([$codHorToday, $medA, $espA, "$d 23:00:00", "$d 23:30:00"]);
-            $slotTodayCode = (string) $ins->fetchColumn();
-        }
+        $this->assertIsString($slotTodayCode, 'La prueba requiere un turno de 30 minutos futuro generado por la agenda clínica del día.');
 
         $this->post('/logout')->assertRedirect('/');
 
@@ -307,8 +292,10 @@ final class EndToEndClinicWorkflowTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])
             ->post('/login', ['email' => $secEmail, 'password' => $secPass])
             ->assertRedirect('/secretaria/inicio');
-        $this->get('/secretaria/inicio', ['X-Clinical-Refresh' => '1'])->assertOk()
-            ->assertSee('Prioridad alta')->assertSee(route('secretaria.derivaciones.show', $codDer));
+        $notices = $this->getJson('/secretaria/derivaciones/avisos')->assertOk();
+        $this->assertContains($codDer, $notices->json('pendingIds'));
+        $this->assertStringContainsString('Prioridad administrativa alta', $notices->json('html'));
+        $this->assertStringContainsString(route('secretaria.derivaciones.show', $codDer), $notices->json('html'));
         $this->get('/secretaria/derivaciones')->assertOk()->assertSee($codDer);
         $this->get('/secretaria/reservas/nueva?codDer='.$codDer.'&fecha='.$tomorrowClinic->toDateString())
             ->assertOk()
@@ -334,7 +321,7 @@ final class EndToEndClinicWorkflowTest extends TestCase
         ])->assertRedirect();
         $codCit2 = basename((string) $childResponse->headers->get('Location'));
         $this->get("/secretaria/derivaciones/$codDer")->assertOk()->assertSee('Agendada')->assertSee($codCit2);
-        $this->get('/secretaria/inicio', ['X-Clinical-Refresh' => '1'])->assertOk()->assertDontSee($codDer);
+        $this->assertNotContains($codDer, $this->getJson('/secretaria/derivaciones/avisos')->assertOk()->json('pendingIds'));
 
         // Cancelación de cita hija + insignia roja a-badge--danger en UI.
         $this->post("/secretaria/citas/$codCit2/cancelar", [

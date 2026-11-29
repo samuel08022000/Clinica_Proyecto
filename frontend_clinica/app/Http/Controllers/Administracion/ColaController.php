@@ -3,20 +3,13 @@
 namespace App\Http\Controllers\Administracion;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Administracion\ColaAnalisisRequest;
-use App\Services\Administration\ColaMetricaService;
-use Illuminate\Contracts\View\View;
+use App\Http\Requests\Administracion\AgendaInsightsRequest;
+use Illuminate\Http\RedirectResponse;
 
 class ColaController extends Controller
 {
-    public function __construct(
-        private readonly ColaMetricaService $metricas,
-    ) {}
-
-    public function index(ColaAnalisisRequest $request): View
+    public function index(AgendaInsightsRequest $request): RedirectResponse
     {
-        $datos = $this->metricas->obtenerDatosPanel($request->validated());
-
-        return view('administracion.colas.index', $datos);
+        return redirect()->route('administracion.agendas.index', $request->safe()->only(['medico', 'especialidad', 'periodo', 'fecha']));
     }
 }

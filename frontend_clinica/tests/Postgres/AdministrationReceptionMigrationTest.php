@@ -33,7 +33,7 @@ final class AdministrationReceptionMigrationTest extends TestCase
         }
         $this->fixturePassword = bin2hex(random_bytes(18));
         $this->withoutVite();
-        $this->owner = new PDO('pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests', 'clinica_owner', getenv('CLINICAL_OWNER_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $this->owner = $this->clinicalTestOwner();
     }
 
     protected function tearDown(): void
@@ -319,7 +319,7 @@ final class AdministrationReceptionMigrationTest extends TestCase
         $this->assertFalse($db->scalar("SELECT has_table_privilege(current_user,'usuarios','DELETE')"));
         $this->assertFalse($db->scalar('SELECT rolsuper FROM pg_roles WHERE rolname=current_user'));
         $this->assertNull($db->scalar('SELECT actor_actual()'));
-        $this->assertSame(21, (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
+        $this->assertSame(23, (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
     }
 
     #[Test]

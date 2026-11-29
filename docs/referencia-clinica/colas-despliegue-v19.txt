@@ -1,0 +1,111 @@
+PROCEDIMIENTO SEGURO DE V19 â€” DESPLIEGUE Y VERIFICACIÃ“N
+28-11-2026. V19 fue aplicada en el entorno local habitual con autorizaciÃ³n, respaldo completo restaurado en aislado y hashes de datos conservados. Cada instalaciÃ³n de otros integrantes requiere identificar su destino, respaldo y ventana propios.
+
+Destinos verificados de esta fase
+Habitual: contenedor clinica-laravel-fase1-pg16, PostgreSQL16-alpine/16.15,127.0.0.1:35443,baseclinica_laravel.
+Pruebas desechables: clinica-queues-fase2-pg16,127.0.0.1:35444,clinica_laravel_phase1_tests. No usarlo como habitual.
+Apply-Attention-Exclusivity.ps1 conserva sus guardas35444 y marcadoraislado. No utilizarlo con habitual ni quitarle guardas.
+
+PreparaciÃ³n entregada
+scripts/clinical/Prepare-Attention-Deployment.ps1 genera Ãºnicamente SQL y SHA256 fuera de Git. No se conecta a PostgreSQL, no aplica SQL y rechaza el repositorio como destino.
+Generar un plan privado nuevo desde la raÃ­z:
+  $v19PlanDirectory=Join-Path $env:USERPROFILE ('ClinicaPrivado/plan-v19-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+  & ./scripts/clinical/Prepare-Attention-Deployment.ps1 -OutputDirectory $v19PlanDirectory
+Plan: V19-habitual-pendiente.sql. No sobrescribe un plan previo; ante cambios de fuente, regenerar en un directorio nuevo y revisar la diferencia. El plan incluye verificaciÃ³n de base/rol/PG16/27tablas, funcionesV14/V19conocidas, manifiestosV16â€“18, cero conexiones ajenas, exclusiones originales, cod_horNOTNULL, bloqueo y preflight, transacciÃ³n y registroV19. El timeout evita esperar indefinidamente; un fallo revierte todo. El conteo esperado es27 por defecto. Una instalaciÃ³n limpia con infraestructura auxiliar enSQLite puede tener25; sÃ³lo tras comprobar ese inventario se permite -ExpectedTableCount 25. No crear ni borrar tablas para ajustar el nÃºmero; las restantes guardas permanecen activas.
+
+1. AprobaciÃ³n y ventana
+Revisar informe/evidencias, hash del plan y de fuentes. Obtener aprobaciÃ³n del responsable para destino, ventana, respaldo privado y ensayo de restauraciÃ³n con datos reales. Cerrar acceso de la aplicaciÃ³n, scheduler, workers, tareas de mantenimiento y herramientas que escriban; acordar con usuarios cuÃ¡ndo reabrir. No matar procesos desconocidos ni cerrar consultas automÃ¡ticamente. Verificar que no queden conexiones a la base. Si hay una atenciÃ³n activa legÃ­tima, conservarla y decidir la ventana; V19 permite una abierta por mÃ©dico pero no resuelve mÃºltiples abiertas histÃ³ricas. Detenerse ante inconsistencias, no repararlas inventandoF.
+
+2. IdentificaciÃ³n (PowerShell desde raÃ­z del proyecto, sÃ³lo despuÃ©s de aprobaciÃ³n)
+  $ErrorActionPreference='Stop'
+  . ./scripts/clinical/Common.ps1
+  Assert-ClinicalContainer
+  $v19Container='clinica-laravel-fase1-pg16'
+  $v19Info=@((& docker inspect $v19Container | ConvertFrom-Json))[0]
+  $v19ExpectedContainerId='REGISTRAR_ID_COMPLETO_TRAS_IDENTIFICAR_DESTINO'
+  if($v19ExpectedContainerId -notmatch '^[a-f0-9]{64}$'){throw 'Registrar primero la identidad comprobada del contenedor'}
+  if($v19Info.Id -ne $v19ExpectedContainerId -or $v19Info.HostConfig.PortBindings.'5432/tcp'[0].HostPort -ne '35443'){throw 'Destino diferente: revisar el plan, no continuar'}
+  & docker exec $v19Container psql -X -U clinica_bootstrap -d clinica_laravel -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT current_database(),current_user,current_setting('server_version'),current_setting('TimeZone'); SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid(); COMMIT;"
+  if($LASTEXITCODE){throw 'No se verificÃ³ el destino'}
+El segundo resultado debe ser0; no basta con que ninguna sesiÃ³n estÃ© en estadoactive: una conexiÃ³nidle puede volver a escribir. No imprimir runtime.json, contraseÃ±as ni PGPASSWORD.
+
+3. CatÃ¡logos y contenido antes de instalaciÃ³n
+  $v19Stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+  $v19BackupDir=Join-Path $ClinicalPrivate "backups/v19-$v19Stamp"
+  New-Item -ItemType Directory -Path $v19BackupDir | Out-Null
+  & icacls $v19BackupDir /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
+  if($LASTEXITCODE){throw 'No se protegiÃ³ la carpeta privada'}
+  Get-Content ./scripts/clinical/Inspect-QueueSchema.sql -Raw | & docker exec -i $v19Container psql -X -q -U clinica_bootstrap -d clinica_laravel -v ON_ERROR_STOP=1 -At | Set-Content -LiteralPath (Join-Path $v19BackupDir 'catalogo-antes.json') -Encoding utf8
+  if($LASTEXITCODE){throw 'FallÃ³ catÃ¡logo'}
+  Get-Content ./scripts/clinical/Inspect-DataIntegrity.sql -Raw | & docker exec -i $v19Container psql -X -q -U clinica_bootstrap -d clinica_laravel -v ON_ERROR_STOP=1 -At | Set-Content -LiteralPath (Join-Path $v19BackupDir 'datos-antes.txt') -Encoding utf8
+  if($LASTEXITCODE){throw 'FallÃ³ captura de hashes'}
+Confirmar27tablas, V16â€“18, Ã­ndices/exclusiones/FK/CHECK/triggers/permisos y consultas abiertas. Los hashes no exportan las filas; el respaldo sÃ­ contiene informaciÃ³n clÃ­nica y debe seguir privado. No subir aGitHub ni usar datos habituales como fixtures de desarrollo.
+
+4. Respaldo completo e integridad
+  $v19Archive=Join-Path $v19BackupDir 'clinica-completa.dump'
+  & docker exec $v19Container pg_dump -U clinica_bootstrap -d clinica_laravel --format=custom --file=/tmp/clinica-v19-pre.dump
+  if($LASTEXITCODE){throw 'FallÃ³ respaldo completo'}
+  & docker exec $v19Container pg_restore --list /tmp/clinica-v19-pre.dump | Set-Content -LiteralPath (Join-Path $v19BackupDir 'contenido-respaldo.txt') -Encoding utf8
+  if($LASTEXITCODE){throw 'FallÃ³ catÃ¡logo del respaldo'}
+  & docker exec $v19Container pg_restore --exit-on-error --file=/dev/null /tmp/clinica-v19-pre.dump
+  if($LASTEXITCODE){throw 'No se pudo leer el archivo completo'}
+  & docker cp "${v19Container}:/tmp/clinica-v19-pre.dump" $v19Archive
+  if($LASTEXITCODE){throw 'No se copiÃ³ el respaldo'}
+  $v19BackupHash=(Get-FileHash -LiteralPath $v19Archive -Algorithm SHA256).Hash
+  "$v19BackupHash  clinica-completa.dump" | Set-Content -LiteralPath ($v19Archive+'.sha256') -Encoding utf8
+Leer --list y --file prueba legibilidad, no una restauraciÃ³n operativa: realizar el paso5. No transportar binario a travÃ©s de la redirecciÃ³n de texto de PowerShell. Conservar roles/configuraciÃ³n/secretos originales en almacenamiento privado separado; pg_dump no incluye roles globales ni secretos externos. El respaldo de datos contiene sus tablas de seguridad; no mostrar su contenido.
+
+5. Ensayo de restauraciÃ³n aislado, sin red ni puertos publicados
+  $v19RestoreContainer='clinica-v19-restauracion-'+$v19Stamp
+  & docker run --detach --pull never --network none --name $v19RestoreContainer --env POSTGRES_USER=clinica_bootstrap --env POSTGRES_DB=postgres --env POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine
+  if($LASTEXITCODE){throw 'No se iniciÃ³ destino de ensayo'}
+Es un contenedor nuevo sin conectividad de red ni publicaciÃ³n de puertos; trust sÃ³lo se admite en este ensayo inaccesible por red. Esperar a que pg_isready responda0, con lÃ­mite60s y pausas1s; si no, inspeccionar fallo y detenerse. No reutilizar el contenedor habitual ni el de35444.
+  $v19Ready=$false
+  for($v19Attempt=0;$v19Attempt -lt 60;$v19Attempt++){ & docker exec $v19RestoreContainer pg_isready -U clinica_bootstrap -d postgres *> $null; if($LASTEXITCODE -eq 0){$v19Ready=$true;break}; Start-Sleep -Seconds 1 }
+  if(!$v19Ready){throw 'No arrancÃ³ el ensayo'}
+  & docker exec $v19RestoreContainer psql -X -U clinica_bootstrap -d postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE clinica_owner NOLOGIN; CREATE ROLE clinica_app NOLOGIN;'
+  if($LASTEXITCODE){throw 'No se crearon roles sin login del ensayo'}
+  & docker exec $v19RestoreContainer createdb -U clinica_bootstrap -O clinica_owner clinica_v19_restore
+  if($LASTEXITCODE){throw 'No se creÃ³ base de ensayo'}
+  & docker cp $v19Archive "${v19RestoreContainer}:/tmp/pre.dump"
+  if($LASTEXITCODE){throw 'No se copiÃ³ al ensayo'}
+  & docker exec $v19RestoreContainer pg_restore -U clinica_bootstrap --exit-on-error --dbname=clinica_v19_restore /tmp/pre.dump
+  if($LASTEXITCODE){throw 'FallÃ³ restauraciÃ³n'}
+  Get-Content ./scripts/clinical/Inspect-DataIntegrity.sql -Raw | & docker exec -i $v19RestoreContainer psql -X -q -U clinica_bootstrap -d clinica_v19_restore -v ON_ERROR_STOP=1 -At | Set-Content -LiteralPath (Join-Path $v19BackupDir 'datos-restaurados.txt') -Encoding utf8
+  if($LASTEXITCODE){throw 'FallÃ³ verificaciÃ³n restaurada'}
+  $v19Differences=Compare-Object (Get-Content -LiteralPath (Join-Path $v19BackupDir 'datos-antes.txt')) (Get-Content -LiteralPath (Join-Path $v19BackupDir 'datos-restaurados.txt'))
+  if($v19Differences){throw 'Contenido restaurado diferente; no desplegar'}
+Verificar tambiÃ©n catÃ¡logo/restauraciÃ³n de secuencias, restricciones y funciÃ³n por Inspect-QueueSchema.sql. Se esperan cambios sÃ³lo del nombre de base y roles NOLOGIN del ensayo. No dar acceso de aplicaciÃ³n al contenedor restaurado ni publicar datos de Ã©ste. Conservarlo detenido como evidencia privada hasta su limpieza autorizada; no se elimina automÃ¡ticamente ningÃºn volumen.
+
+6. Preflight y aplicaciÃ³n transaccional, UNA VEZ AUTORIZADO
+Volver a comprobar cero conexiones ajenas, versiones y hashes. Comparar datos-antes con una captura nueva para descartar escrituras durante el respaldo. Repetir backup/ensayo si cambiÃ³ el contenido. El plan no modifica registros ni cierra consultas; aborta ante >1abierta por recurso o Ã­ndice ajeno.
+  $v19Plan=Join-Path $v19PlanDirectory 'V19-habitual-pendiente.sql'
+  $v19Expected=(Get-Content -LiteralPath ($v19Plan+'.sha256') -Raw).Split(' ')[0]
+  if((Get-FileHash -LiteralPath $v19Plan -Algorithm SHA256).Hash -ne $v19Expected){throw 'Plan modificado'}
+  Assert-ClinicalContainer
+  # Repetir comprobaciÃ³n de Id exacto del paso2 antes de esta lÃ­nea.
+  Get-Content -LiteralPath $v19Plan -Raw | & docker exec -i $v19Container psql -X -q -U clinica_bootstrap -d clinica_laravel -v ON_ERROR_STOP=1
+  if($LASTEXITCODE){throw 'V19 no confirmada. Mantener aplicaciÃ³n detenida y revisar; no reparar filas automÃ¡ticamente'}
+La fase de preparaciÃ³n no lo ejecutÃ³; el cierre autorizado posterior sÃ­ aplicÃ³ el plan en habitual, una sola vez. El plan usa transacciÃ³n, bloqueo asesor y SHARE ROW EXCLUSIVE sobrecitas; el Ã­ndice protege tambiÃ©n otros caminos de escritura y snapshots antiguos. IF NOT EXISTS va seguido de verificaciÃ³n de definiciÃ³n; un Ã­ndice homÃ³nimo incorrecto aborta, no se reemplaza. Retorno boolean y firma se conservan. SECURITY DEFINER/search_path, app.cod_usu y manejo especÃ­fico de unique_violation se mantienen.
+
+7. Registro de versiÃ³n e idempotencia
+No aÃ±adir una fila inventada aFlyway: el proyecto conserva historial heredado B9/V10/R y actualizacionesV16â€“18 en comentario del esquema cupos. V19 se registra en el comentario de SU Ã­ndice, con formato clinical-upgrades V19__exclusividad_atencion_medica.sql=SHA256, sin alterar manifiesto cupos. La fuente SQL ya traÃ­a un marcador de Ã­ndice; el preparador y el helper aislado lo completan con huella del archivoLF. clinical:check verifica definiciÃ³n real, no confÃ­a sÃ³lo en ese comentario.
+RepeticiÃ³n controlada: si funciÃ³n corresponde aV19 y el Ã­ndice vÃ¡lido coincide, no se duplican objetos ni se modifica atenciÃ³n; se verifica y se conserva marcador. Si existe funciÃ³n ajena, Ã­ndice diferente, V16â€“18 no acreditadas o conexiones, el plan aborta. La repeticiÃ³n del helper aislado fue probada; repetir la instalaciÃ³n habitual sÃ³lo dentro de ventana aprobada, no como prueba de producciÃ³n.
+
+8. Verificaciones posteriores ANTES de reabrir
+Repetir catÃ¡logos y hashes del paso3 con nombres catalogo-despues/datos-despues; Compare-Object datos-antes/datos-despues debe estar vacÃ­o. Confirmar27tablas, exclusiones mÃ©dico/paciente, slotactivoÃºnico, FK de cod_horNOTNULL, permisos y ninguna reparaciÃ³n de datos. Cambio de definiciÃ³n esperado: funciÃ³nV14â†’V19, Ã­ndice parcial y comentario; noV16â€“18niotrasfirmas.
+  $env:QUEUES_DYNAMIC_ENABLED='true'
+  $env:QUEUES_PROJECTIONS_ENABLED='false'
+  & ./scripts/clinical/Invoke-Laravel.ps1 artisan clinical:check
+Este wrapper rechaza configcacheada para evitar destino ambiguo; si existe cachÃ©, revisar el despliegue del paso9. Debe informar compatible_cupos independientemente de queues.v19_verified=true. No considerar compatible_cupos como prueba suficiente. No crear citas de prueba en habitual: hacer pruebas de concurrencia/directwrites/RR en aislado y comprobar aquÃ­ sÃ³lo catÃ¡logo/readiness/lecturas autorizadas. Reapertura de flujos reales con supervisiÃ³n y marcas reales, sin correos de prueba.
+
+9. ActivaciÃ³n de configuraciÃ³n y cachÃ©
+A tiempos observados iniciales: QUEUES_DYNAMIC_ENABLED=true, QUEUES_PROJECTIONS_ENABLED=false. Es el valor recomendado para reapertura. Mantener CLINIC_PRIORITY_SLOTS_ENABLED=true sÃ³lo con esquema compatible.
+B validaciÃ³n interna aislada: ambastrue, V19verificada, datos sintÃ©ticos identificados, rÃ³tulo no_calibrado y rangos orientativos. No equivale a piloto clÃ­nico.
+C futuro piloto paciente: aprobaciÃ³n especÃ­fica, registro prospectivoC, criterios temporales/horizontes/representatividad/errores/abstenciones predefinidos y revisiÃ³n institucional. No activar por tener30observaciones.
+Si dynamic=false, seguimiento503 aunque projections=true; con dynamic=true/projections=false siguen tiempos observados. Sin V19verificada se retiran proyecciones; esquema incompleto genera diagnÃ³stico/error recuperable, no datos inventados. ConfiguraciÃ³n cacheada prevalece sobre env hasta reconstrucciÃ³n; las4combinaciones estÃ¡n probadas con cachÃ© mÃ­nima sin secretos.
+El cierre local modificÃ³ Ãºnicamente los indicadores expresamente autorizados: cupos=true, dynamic=true y projections=false; el resto del .env se conserva privado y sin cambios. En otro despliegue aprobado, configurar variables en el mismo proceso que sirve app/scheduler y reconstruye cachÃ©. Si se usa config:cache, hacerlo con variables de conexiÃ³n correctas, permisos privados y sin copiar su contenido a evidencias; luego reiniciar procesos de larga duraciÃ³n. Comandos desdefrontend_clinica, despuÃ©s de aprobaciÃ³n y configuraciÃ³n revisada: php artisan config:clear; php artisan config:cache. No ejecutar Invoke-Laravel con cachÃ© existente: su guarda lo impide deliberadamente. Para rutas customAPP_CONFIG_CACHE enWindows usar ruta relativa al proyecto; C:/... no se reconoce por defecto como prefijo absoluto en esa API deLaravel. La prueba usa storage/framework/testing con fichero propio y lo elimina al terminar.
+
+10. RecuperaciÃ³n
+Si falla antes deCOMMIT: mantener ventana y diagnosticar; PostgreSQL revierte transacciÃ³n. Si ya confirmÃ³ y la aplicaciÃ³n presenta problemas, deshabilitarprojections y, si hace falta,dynamic en configuraciÃ³n aprobada; mantenerV19protegiendo consulta Ãºnica. No borrar Ã­ndice ni revertirV19aV14para ocultar un error. El respaldo preinstalaciÃ³n se restaura en base paralela restringida y se valida; NO sobrescribir habitual. Reconciliar operaciones posteriores al respaldo y decidir cambio de conexiÃ³n con autorizaciÃ³n. Conservar origen, dump, hashes y evidencia hasta revisiÃ³n. No restaurar conteos antiguos ni perder citas legÃ­timas.
+SÃ³lo despuÃ©s de recuperaciÃ³n validada se reabrenapp/scheduler/workers. Este procedimiento describe recuperaciÃ³n, no la ejecuta. La publicaciÃ³n del cÃ³digo enGitHub no aplica SQL sobre otras bases ni habilita automÃ¡ticamente el scheduler.

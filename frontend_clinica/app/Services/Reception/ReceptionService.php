@@ -90,6 +90,9 @@ class ReceptionService
         if ($method === 'GET' && $path === 'derivaciones') {
             return $this->referrals($data);
         }
+        if ($method === 'GET' && $path === 'derivaciones/avisos') {
+            return $this->referralNotices();
+        }
         if ($method === 'GET' && preg_match('#^derivaciones/([A-Za-z0-9]+)$#', $path, $m)) {
             return $this->referral($m[1]);
         }
@@ -388,6 +391,30 @@ class ReceptionService
     }
 
     private const REFERRAL_SQL = 'SELECT d.cod_der AS "codDer",d.cod_cit_origen AS "codCitOrigen",c.cod_pac AS "codPac",up.nombre_completo AS "nombrePaciente",d.cod_med_emisor AS "codMedEmisor",ue.nombre_completo AS "nombreMedicoEmisor",d.cod_esp_destino AS "codEspDestino",e.nombre_especialidad AS "nombreEspecialidadDestino",d.cod_med_destino AS "codMedDestino",ud.nombre_completo AS "nombreMedicoDestino",d.estado,d.fecha_derivacion AS "fechaDerivacion",d.cod_cit_hija AS "codCitHija" FROM derivaciones d JOIN citas c ON c.cod_cit=d.cod_cit_origen JOIN pacientes p ON p.cod_pac=c.cod_pac JOIN usuarios up ON up.cod_usu=p.cod_usu JOIN medicos me ON me.cod_med=d.cod_med_emisor JOIN usuarios ue ON ue.cod_usu=me.cod_usu JOIN especialidades e ON e.cod_esp=d.cod_esp_destino LEFT JOIN medicos md ON md.cod_med=d.cod_med_destino LEFT JOIN usuarios ud ON ud.cod_usu=md.cod_usu WHERE 1=1';
+
+    private function referralNotices(): array
+    {
+        $details = self::REFERRAL_SQL;
+        $snapshot = $this->db()->selectOne(<<<SQL
+            WITH pending AS (
+                SELECT cod_der, fecha_derivacion
+                FROM public.derivaciones
+                WHERE estado = 'Pendiente' AND cod_cit_hija IS NULL
+            ), recent AS (
+                {$details} AND d.cod_der IN (
+                    SELECT cod_der FROM pending ORDER BY fecha_derivacion DESC, cod_der DESC LIMIT 3
+                )
+            )
+            SELECT
+                COALESCE((SELECT json_agg(cod_der ORDER BY cod_der) FROM pending), '[]'::json) AS "pendingIds",
+                COALESCE((SELECT json_agg(recent ORDER BY "fechaDerivacion" DESC, "codDer" DESC) FROM recent), '[]'::json) AS derivaciones
+            SQL);
+
+        return [
+            'pendingIds' => json_decode($snapshot->pendingIds, true, flags: JSON_THROW_ON_ERROR),
+            'derivaciones' => json_decode($snapshot->derivaciones, true, flags: JSON_THROW_ON_ERROR),
+        ];
+    }
 
     private function referrals(array $filters): array
     {

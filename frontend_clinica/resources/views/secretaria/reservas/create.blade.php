@@ -49,6 +49,9 @@
                         @endforeach
                     @endif
                 </section>
+                @if($cuposAgenda ?? null)
+                    @include('cupos.reservation')
+                @endif
             @endif
         @endif
     @endif

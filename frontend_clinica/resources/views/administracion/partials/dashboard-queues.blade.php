@@ -1,20 +1,8 @@
 @php
     $scope = $queues['resumen_global'];
-    $utilization = $scope['utilizacion'];
-    $congested = count(array_filter($queues['por_medico'], fn ($row) => in_array($row['utilizacion']['estado'], ['alerta_congestion', 'saturado'], true)));
     $minutes = fn ($value) => $value === null ? '—' : number_format($value, 1, ',', '.').' min';
-    $percent = fn ($value) => $value === null ? '—' : number_format($value, 1, ',', '.').' %';
 @endphp
 <div class="ad-reports-grid">
-    <section class="a-panel ad-chart-panel" aria-labelledby="doctor-utilization-title">
-        <div class="ad-panel-heading"><div><h3 id="doctor-utilization-title">Utilización estimada por médico</h3><p>{{ $scope['ambito'] }} · {{ $period['label'] }}</p></div></div>
-        <dl class="ad-queue-metrics">
-            <div><dt>{{ $scope['ambito'] === 'Clínica completa' ? 'Utilización global estimada' : 'Utilización estimada del ámbito' }}</dt><dd>{{ $percent($utilization['valor']) }}</dd><dd>{{ $utilization['etiqueta'] }}</dd></div>
-            <div><dt>Médicos con alta congestión o saturación</dt><dd>{{ $congested }}</dd></div>
-        </dl>
-        @include('administracion.partials.utilization-bars', ['rows' => $queues['por_medico'], 'showDoctors' => true])
-        <p class="ad-chart-note">ρ estima la carga operativa de la agenda a partir de las llegadas y la capacidad de servicio del período. El conteo en espera corresponde a la captura actual.</p>
-    </section>
     <section class="a-panel ad-chart-panel" aria-labelledby="waiting-trend-title">
         <div class="ad-panel-heading"><div><h3 id="waiting-trend-title">Evolución de la espera observada</h3><p>Minutos promedio desde el check-in hasta el inicio de atención · {{ $period['label'] }}</p></div></div>
         @if(count($queues['evolucion_espera']))
@@ -28,8 +16,9 @@
             <p class="ad-empty">Sin registros válidos de inicio de atención en el período.</p>
         @endif
     </section>
-    <section class="a-panel ad-chart-panel" aria-labelledby="specialty-congestion-title">
-        <div class="ad-panel-heading"><div><h3 id="specialty-congestion-title">Congestión por especialidad</h3><p>Utilización estimada · {{ $period['label'] }}</p></div></div>
-        @include('administracion.partials.utilization-bars', ['rows' => $queues['por_especialidad'], 'showDoctors' => false])
+    <section class="a-panel ad-chart-panel" aria-labelledby="agenda-review-title">
+        <div class="ad-panel-heading"><div><h3 id="agenda-review-title">Organización de la atención</h3><p>Revisa la jornada de cada profesional antes de modificar horarios.</p></div></div>
+        <p>Consulta sus tiempos registrados, ocupación y sugerencias de distribución en Agendas y horarios.</p>
+        <a class="ad-text-link" href="{{ route('administracion.agendas.index') }}">Consultar agendas<x-admin.icon /></a>
     </section>
 </div>

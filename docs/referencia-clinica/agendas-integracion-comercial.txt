@@ -1,0 +1,80 @@
+AGENDAS Y HORARIOS — INTEGRACIÓN COMERCIAL
+2026-11-28
+
+La planificación comercial se consulta en /administracion/agendas. El antiguo
+acceso /administracion/colas conserva la autorización ROL004 y redirige a Agendas;
+ya no ofrece formularios de simulación ni un segundo panel matemático.
+
+AgendaPlanningService coordina una captura REPEATABLE READ READ ONLY independiente.
+Comprueba de nuevo la cuenta administrativa dentro de esa captura, filtra las
+observaciones en PostgreSQL por médico, especialidad y período y reutiliza
+QueueObservationRepository, QueueAnalysisService y DurationStatisticsService.
+La configuración y los compromisos de la jornada se preparan una sola vez mediante
+QueueAnalysisService::planningContext y ResourceCalendarService. La interfaz no
+recibe identidades de pacientes para construir sus estadísticas.
+
+El selector consulta automáticamente mediante navegación GET. Los períodos son
+7, 30 y 90 días, con 30 por defecto. Cambiar médico descarta la especialidad y
+fecha anteriores. La jornada seleccionable comprende hoy y los próximos 14 días;
+por defecto se busca una próxima jornada semanal habilitada. Las horas vigentes
+se muestran con los formularios manuales de gestión habituales.
+
+La duración efectiva respeta vínculo médico-especialidad, médico y especialidad.
+Cada consulta usa una sola especialidad: las atenciones de otra especialidad no
+entran en sus promedios. Sus compromisos sí reservan el tiempo físico del médico.
+La ocupación utiliza plazas ordinarias vigentes factibles de la fecha seleccionada,
+descontando protecciones, pausas, bloqueos y otros compromisos; para hoy excluye
+intervalos ya transcurridos. No representa utilización asistencial histórica.
+
+La espera transcurre desde el check-in hasta el inicio real. La puntualidad usa
+el inicio real respecto a la hora reservada: a tiempo significa iniciar a esa hora
+o antes, sin tolerancia adicional. Es una referencia informativa, no una política
+institucional aprobada. La duración requiere inicio y cierre válidos. Los estados
+son los registrados; una pendiente vencida no se convierte en inasistencia.
+Cada indicador conserva su muestra propia. Los porcentajes sin denominador y
+los promedios sin observaciones permanecen desconocidos; no se rellenan con cero.
+
+AgendaPlanningPresenter adapta el vocabulario y los datos para la pantalla. No
+implementa otro motor: obtiene la propuesta mediante ScheduleRecommendationService,
+que conserva DiscreteEventSimulator, PlanningDecisionService y PlanningProposalReview.
+QueueMath, el evaluador temporal, la proyección dinámica y sus pruebas se mantienen.
+Las únicas ampliaciones estadísticas de integración exponen los retrasos ya
+validados y permiten centrar la llegada simulada en su promedio observado.
+
+La generación automática requiere muestras suficientes de duración y llegada
+(por defecto 30 registros y cinco fechas), flujo acreditado, registros compatibles
+y protecciones completas. Usa los promedios, variabilidad, llegadas, desenlaces
+y reservas del ámbito consultado. Con datos insuficientes o fuera del presupuesto
+se conserva la configuración y se informa qué falta o qué necesita revisión.
+No hay parámetros estadísticos ni objetivos matemáticos editables en la pantalla.
+
+El presupuesto por consulta es un escenario, hasta doce alternativas internas y
+ocho repeticiones; como máximo 96 ejecuciones breves del motor existente. No se
+ejecutan campañas experimentales por visita ni por sondeo. No se almacenan las
+recomendaciones ni se comparte una caché entre médicos o especialidades.
+
+La propuesta muestra consultas, recuperación, descansos, bloqueos, intervalos
+protegidos y autorizaciones extraordinarias. Compara capacidad ordinaria actual
+y propuesta y advierte de la pérdida de cobertura. La revisión conserva los
+identificadores mínimos de las citas que requieren coordinación. Una estimación
+de menor espera no constituye garantía, autorización de sobretiempo ni permiso
+para alterar una cita.
+
+Los márgenes de recuperación siguen siendo sugerencias: no están protegidos
+contra nuevas reservas y no sustituyen descansos, bloqueos ni cupos preventivos.
+No existe aplicación automática ni un botón para guardar toda la propuesta.
+El formulario de duración general cambia al médico y a TODOS sus vínculos activos;
+no debe utilizarse como aplicación exclusiva de la recomendación de una especialidad.
+
+El seguimiento de Paciente, Secretaría, Médico y Administración conserva el
+coordinador único de ocho segundos, marcas reales, foco, formularios y cámara.
+Al refrescar el contenido circundante se conserva el nodo de seguimiento, evitando
+reemplazar sus tiempos por el marcador inicial de carga. Las estimaciones
+individuales mantienen sus condiciones de suficiencia, permisos y verificación V19.
+Las estadísticas y la planificación de Agendas no requieren habilitar proyecciones
+individuales ni instalar V19 en la base habitual.
+
+No se añaden tablas, columnas, migraciones posteriores a V19, inteligencia
+artificial, fórmulas nuevas ni persistencia de márgenes o predicciones. Se conserva
+la documentación matemática anterior. La modificación de horarios es una decisión
+humana sometida a las validaciones y procedimientos clínicos existentes.

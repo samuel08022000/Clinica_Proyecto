@@ -3,10 +3,21 @@
 namespace App\Http\Controllers\Secretaria;
 
 use App\Http\Requests\Secretaria\ReferralBrowseRequest;
+use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
 final class DerivacionController extends ReceptionController
 {
+    public function notices(): JsonResponse
+    {
+        $referrals = $this->read('derivaciones/avisos');
+
+        return response()->json([
+            'pendingIds' => $referrals['pendingIds'],
+            'html' => view('secretaria.partials.referral-notices', compact('referrals'))->render(),
+        ]);
+    }
+
     public function index(ReferralBrowseRequest $request): View
     {
         $filters = $request->filters();

@@ -2,21 +2,17 @@
 
 namespace App\Http\Controllers\Administracion;
 
+use App\Http\Requests\Administracion\AgendaInsightsRequest;
 use App\Http\Requests\Administracion\DuracionRequest;
 use App\Http\Requests\Administracion\EstadoRequest;
 use App\Http\Requests\Administracion\HorarioRequest;
-use Illuminate\Http\Request;
+use App\Services\Administration\AgendaPlanningService;
 
 class AgendaController extends AdminController
 {
-    public function index(Request $request)
+    public function index(AgendaInsightsRequest $request, AgendaPlanningService $planning)
     {
-        $request->validate(['medico' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]+$/', 'max:20']]);
-        $doctors = $this->backend->request('GET', 'personal/medicos');
-        $doctor = $request->filled('medico') ? $this->backend->request('GET', 'personal/medicos/'.$request->query('medico')) : null;
-        $schedules = $doctor ? $this->backend->request('GET', 'administracion/medicos/'.$doctor['codMed'].'/horarios') : [];
-
-        return view('administracion.agendas.index', compact('doctors', 'doctor', 'schedules'));
+        return view('administracion.agendas.index', $planning->page($request->validated()));
     }
 
     public function create(string $medico)

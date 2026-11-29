@@ -63,4 +63,5 @@
                 @endif
         @endswitch
     </div>
+<x-queue-tracker :endpoint="route('administracion.seguimiento')" />
 @endsection

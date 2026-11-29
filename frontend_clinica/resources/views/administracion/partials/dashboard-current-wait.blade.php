@@ -9,7 +9,7 @@
             <h2 id="current-wait-title">Sala de espera actual</h2>
             <p>Toda la clínica · {{ $waiting['actualizado'] }} · Bolivia</p>
         </div>
-        <a class="ad-text-link ad-queue-link" href="{{ route('administracion.colas.index', array_filter($queues['filtros_aplicados'])) }}">Ver teoría de colas<x-admin.icon /></a>
+        <a class="ad-text-link ad-queue-link" href="{{ route('administracion.agendas.index', array_filter(\Illuminate\Support\Arr::only($queues['filtros_aplicados'], ['medico', 'especialidad']))) }}">Revisar agendas<x-admin.icon /></a>
     </div>
     <dl class="ad-queue-metrics">
         <div><dt>En espera</dt><dd>{{ $current['total'] }}</dd></div>

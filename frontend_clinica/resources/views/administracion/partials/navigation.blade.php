@@ -8,8 +8,11 @@
     @foreach([
         ['especialidades', 'Especialidades', 'specialty'], ['agendas', 'Agendas y horarios', 'calendar'],
         ['bloqueos', 'Bloqueos médicos', 'block'], ['pacientes', 'Pacientes', 'people'], ['sanciones', 'Sanciones', 'shield'],
-        ['bitacoras', 'Bitácoras', 'history'], ['colas', 'Teoría de colas', 'history']
+        ['bitacoras', 'Bitácoras', 'history']
     ] as [$module, $label, $icon])
         <a href="{{ route('administracion.'.$module.'.index') }}" @if(request()->routeIs('administracion.'.$module.'.*')) aria-current="page" @endif><x-admin.icon :name="$icon" />{{ $label }}</a>
+        @if($module === 'agendas' && app(\App\Services\Clinical\CupoService::class)->disponible(request()))
+            <a href="{{ route('administracion.cupos.index') }}" @if(request()->routeIs('administracion.cupos.*')) aria-current="page" @endif><x-admin.icon name="bell" />Cupos prioritarios</a>
+        @endif
     @endforeach
 </nav>

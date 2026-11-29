@@ -4,14 +4,18 @@ namespace Tests\Feature;
 
 use App\Exceptions\ClinicalOperationException;
 use App\Models\Usuario;
+use App\Services\Administration\AgendaPlanningPresenter;
+use App\Services\Administration\AgendaPlanningService;
 use App\Services\Administration\ColaMetricaService;
 use App\Services\Auth\AccountStatusService;
 use App\Services\Clinical\ClinicalRoleGuard;
+use App\Services\Queues\DurationStatisticsService;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ClinicalVisualSnapshots;
 use Tests\TestCase;
 
 class AdministracionColasTest extends TestCase
@@ -47,8 +51,8 @@ class AdministracionColasTest extends TestCase
 
         $this->assertSame('M/M/1', $resultado['modelo']);
         $this->assertTrue($resultado['es_estable']);
-        $this->assertSame('optimo', $resultado['estado']);
-        $this->assertSame('Óptimo / Holgado', $resultado['etiqueta']);
+        $this->assertSame('estable', $resultado['estado']);
+        $this->assertSame('Estable bajo estos supuestos', $resultado['etiqueta']);
         $this->assertEqualsWithDelta(2.0 / 3.0, $resultado['rho'], 1e-6);
         $this->assertEqualsWithDelta(1.0 / 3.0, $resultado['p0'], 1e-6);
         $this->assertEqualsWithDelta(2.0 / 3.0, $resultado['p_espera'], 1e-6);
@@ -79,8 +83,8 @@ class AdministracionColasTest extends TestCase
     public static function utilizationThresholds(): array
     {
         return [
-            [69, 'optimo'], [70, 'estable'], [85, 'estable'], [86, 'alerta_congestion'],
-            [99, 'alerta_congestion'], [100, 'saturado'], [125, 'saturado'],
+            [69, 'estable'], [70, 'estable'], [85, 'estable'], [86, 'estable'],
+            [99, 'estable'], [100, 'saturado'], [125, 'saturado'],
         ];
     }
 
@@ -101,7 +105,7 @@ class AdministracionColasTest extends TestCase
 
         $this->assertSame('M/M/c', $resultado['modelo']);
         $this->assertTrue($resultado['es_estable']);
-        $this->assertSame('optimo', $resultado['estado']);
+        $this->assertSame('estable', $resultado['estado']);
         $this->assertEqualsWithDelta(2.0 / 3.0, $resultado['rho'], 1e-6);
         $this->assertEqualsWithDelta(0.2, $resultado['p0'], 1e-6);
         $this->assertEqualsWithDelta(8.0 / 15.0, $resultado['p_espera'], 1e-6);
@@ -112,14 +116,14 @@ class AdministracionColasTest extends TestCase
         $this->assertSame(2, $resultado['servidores_minimos']);
     }
 
-    public function test_diagnostic_traffic_light_thresholds(): void
+    public function test_stability_does_not_imply_a_universal_operational_optimum(): void
     {
         $service = $this->mathService();
 
-        $this->assertSame('optimo', $service->calcularMM1(1.95, 3.0)['estado']);
+        $this->assertSame('estable', $service->calcularMM1(1.95, 3.0)['estado']);
         $this->assertSame('estable', $service->calcularMM1(2.10, 3.0)['estado']);
         $this->assertSame('estable', $service->calcularMM1(2.55, 3.0)['estado']);
-        $this->assertSame('alerta_congestion', $service->calcularMM1(2.60, 3.0)['estado']);
+        $this->assertSame('estable', $service->calcularMM1(2.60, 3.0)['estado']);
         $this->assertSame('saturado', $service->calcularMM1(3.00, 3.0)['estado']);
     }
 
@@ -130,11 +134,11 @@ class AdministracionColasTest extends TestCase
         $exacto = $service->calcularMMc(6.0, 3.0, 2);
         $this->assertFalse($exacto['es_estable']);
         $this->assertSame('saturado', $exacto['estado']);
-        $this->assertSame('Saturado (Inestable)', $exacto['etiqueta']);
+        $this->assertSame('Saturado bajo estos supuestos', $exacto['etiqueta']);
         $this->assertNull($exacto['lq']);
         $this->assertNull($exacto['wq_minutos']);
         $this->assertSame(3, $exacto['servidores_minimos']);
-        $this->assertStringContainsString('3 médicos activos', $exacto['recomendacion']);
+        $this->assertStringContainsString('3 servidores hipotéticos', $exacto['recomendacion']);
 
         $sobrecargado = $service->calcularMMc(7.5, 2.0, 3);
         $this->assertFalse($sobrecargado['es_estable']);
@@ -148,18 +152,18 @@ class AdministracionColasTest extends TestCase
 
         $sinServidores = $service->calcularMMc(2.0, 3.0, 0);
         $this->assertFalse($sinServidores['es_estable']);
-        $this->assertSame('saturado', $sinServidores['estado']);
+        $this->assertSame('sin_capacidad', $sinServidores['estado']);
         $this->assertNull($sinServidores['rho']);
         $this->assertSame(1, $sinServidores['servidores_minimos']);
     }
 
-    public function test_zero_flow_or_zero_service_rate_returns_sin_flujo_without_division_by_zero(): void
+    public function test_zero_demand_and_zero_service_have_distinct_states_without_division_by_zero(): void
     {
         $service = $this->mathService();
 
         $sinLlegadas = $service->calcularMMc(0.0, 3.0, 2);
-        $this->assertSame('sin_flujo', $sinLlegadas['estado']);
-        $this->assertSame('Sin flujo suficiente', $sinLlegadas['etiqueta']);
+        $this->assertSame('sin_demanda', $sinLlegadas['estado']);
+        $this->assertSame('Sin demanda observada', $sinLlegadas['etiqueta']);
         $this->assertFalse($sinLlegadas['es_estable']);
         $this->assertNull($sinLlegadas['lq']);
         $this->assertNull($sinLlegadas['l']);
@@ -168,7 +172,8 @@ class AdministracionColasTest extends TestCase
         $this->assertSame(0, $sinLlegadas['servidores_minimos']);
 
         $sinServicio = $service->calcularMM1(2.0, 0.0);
-        $this->assertSame('sin_flujo', $sinServicio['estado']);
+        $this->assertSame('sin_capacidad', $sinServicio['estado']);
+        $this->assertNull($sinServicio['servidores_minimos']);
         $this->assertNull($sinServicio['rho']);
         $this->assertNull($sinServicio['lq']);
     }
@@ -274,19 +279,24 @@ class AdministracionColasTest extends TestCase
                         ['cod_esp' => null, 'cod_med' => 'MED000001'],
                     ]);
                 }
+                if (str_contains($sql, 'HAVING count(*)>1')) {
+                    return [];
+                }
                 if (str_contains($sql, 'FROM public.citas')) {
-                    $observed = [
-                        'muestra_espera' => 1, 'suma_espera' => 14.0, 'muestra_consulta' => 1, 'suma_consulta' => 25.0,
-                        'suma_programada' => 20.0, 'muestra_total' => 1, 'suma_total' => 39.0,
-                    ];
+                    $rows = [];
+                    foreach (['MED000001' => 8, 'MED000002' => 8, 'MED000003' => 20] as $doctor => $count) {
+                        for ($i = 0; $i < $count; $i++) {
+                            $b = (new \DateTimeImmutable('2026-11-16 08:00:00-04'))->modify('+'.($i * 30).' minutes');
+                            $duration = $doctor === 'MED000003' ? 30 : 20;
+                            $closed = $doctor !== 'MED000003' || $i < 18;
+                            $rows[] = (object) ['cod_med' => $doctor, 'cod_esp' => $doctor === 'MED000003' ? 'ESP000002' : 'ESP000001', 'fecha' => '2026-11-16',
+                                'hora_inicio' => $b->format('H:i:s'), 'hora_fin' => $b->modify('+'.$duration.' minutes')->format('H:i:s'), 'estado' => $closed ? 'Atendida' : 'En Espera',
+                                'hora_llegada_checkin' => $b->modify('-10 minutes')->format(DATE_ATOM), 'hora_inicio_atencion' => $closed ? $b->format(DATE_ATOM) : null,
+                                'fecha_atencion' => $closed ? $b->modify('+'.$duration.' minutes')->format(DATE_ATOM) : null, 'checkin_por_usu' => 'S', 'consultas_abiertas' => 0];
+                        }
+                    }
 
-                    return array_map(static fn (array $row): object => (object) ($row + $observed), [
-                        // ESP000001: 16 llegadas totales sobre H promedio = 4h => lambda = 4 pac/h, mu = 3 pac/h, c = 2 => Wq = 16 min, W = 36 min.
-                        ['cod_esp' => 'ESP000001', 'cod_med' => 'MED000001', 'fecha' => '2026-11-16', 'llegadas' => 8, 'atendidas' => 8, 'muestra_empirica' => 8, 'suma_w_empirico_min' => 280.0],
-                        ['cod_esp' => 'ESP000001', 'cod_med' => 'MED000002', 'fecha' => '2026-11-16', 'llegadas' => 8, 'atendidas' => 8, 'muestra_empirica' => 8, 'suma_w_empirico_min' => 240.0],
-                        // ESP000002 (MED000003 sin horarios): 20 llegadas en 1 día => respaldo 8h => lambda = 2.5 pac/h, mu = 2.0 pac/h => saturado (c_min = 2).
-                        ['cod_esp' => 'ESP000002', 'cod_med' => 'MED000003', 'fecha' => '2026-11-16', 'llegadas' => 20, 'atendidas' => 18, 'muestra_empirica' => 10, 'suma_w_empirico_min' => 520.0],
-                    ]);
+                    return $rows;
                 }
 
                 $this->fail('Consulta SQL inesperada: '.$sql);
@@ -301,7 +311,10 @@ class AdministracionColasTest extends TestCase
         $connection->shouldNotReceive('insert');
         $connection->shouldNotReceive('update');
         $connection->shouldNotReceive('delete');
-        $connection->shouldNotReceive('statement');
+        $connection->shouldReceive('transactionLevel')->once()->andReturn(0);
+        $connection->shouldReceive('transaction')->once()->andReturnUsing(fn ($callback) => $callback($connection));
+        $connection->shouldReceive('statement')->once()->with('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')->andReturnTrue();
+        $connection->shouldReceive('scalar')->once()->with('SELECT transaction_timestamp()::text')->andReturn('2026-11-19T12:00:00-04:00');
 
         $database = Mockery::mock(DatabaseManager::class);
         $database->shouldReceive('connection')->with('clinical')->andReturn($connection);
@@ -322,26 +335,27 @@ class AdministracionColasTest extends TestCase
 
         $this->assertSame(3, $datos['resumen_global']['en_espera_hoy']);
         $this->assertSame(50.0, $datos['espera_actual']['global']['porcentaje']);
-        $this->assertSame(14.0, $datos['resumen_global']['observado']['espera']);
-        $this->assertSame(3, $datos['evolucion_espera'][0]['sample']);
+        $this->assertSame(10.0, $datos['resumen_global']['observado']['espera']);
+        $this->assertSame(34, $datos['evolucion_espera'][0]['sample']);
 
         $medGeneral = collect($datos['por_especialidad'])->firstWhere('cod_esp', 'ESP000001');
         $this->assertSame(2, $medGeneral['servidores']);
-        $this->assertEqualsWithDelta(4.0, $medGeneral['metricas']['lambda'], 1e-6);
-        $this->assertEqualsWithDelta(16.0, $medGeneral['metricas']['wq_minutos'], 1e-6);
-        $this->assertEqualsWithDelta(36.0, $medGeneral['metricas']['w_minutos'], 1e-6);
+        $this->assertNull($medGeneral['metricas']['lambda']);
+        $this->assertEqualsWithDelta(24, $medGeneral['capacidad_nominal'], 1e-6);
+        $this->assertNull($medGeneral['metricas']['wq_minutos']);
+        $this->assertNull($medGeneral['metricas']['w_minutos']);
 
         $cardiologia = collect($datos['por_especialidad'])->firstWhere('cod_esp', 'ESP000002');
-        $this->assertSame('respaldo_8h', $cardiologia['base_horas']);
-        $this->assertSame('saturado', $cardiologia['metricas']['estado']);
-        $this->assertSame(2, $cardiologia['metricas']['servidores_minimos']);
+        $this->assertSame('sin_horarios', $cardiologia['base_horas']);
+        $this->assertSame('datos_insuficientes', $cardiologia['metricas']['estado']);
+        $this->assertNull($cardiologia['metricas']['servidores_minimos']);
 
         $lucia = collect($datos['por_medico'])->firstWhere('cod_med', 'MED000001');
-        $this->assertEqualsWithDelta(35.0, $lucia['w_empirico_minutos'], 1e-6);
+        $this->assertEqualsWithDelta(30.0, $lucia['w_empirico_minutos'], 1e-6);
         $this->assertSame(3, $lucia['en_espera_hoy']);
 
-        $this->assertNotEmpty($datos['alertas']);
-        $this->assertSame('saturado', $datos['alertas'][0]['estado']);
+        $this->assertSame('no_calibrado', $datos['diagnostico']['metricas']['consulta']['calibracion']);
+        $this->assertSame('insuficiente', $datos['diagnostico']['metricas']['consulta']['estado']);
     }
 
     public function test_guest_cannot_access_queue_analysis_route(): void
@@ -368,74 +382,46 @@ class AdministracionColasTest extends TestCase
         $this->app->instance(ColaMetricaService::class, $service);
 
         $this->admin()->get('/administracion/colas')->assertForbidden();
+        $this->admin()->get('/administracion/agendas?medico=MED1')->assertForbidden();
     }
 
-    public function test_authenticated_admin_renders_kpis_tables_and_what_if_simulator(): void
+    public function test_old_bookmark_redirects_to_agendas_without_running_or_forwarding_simulation(): void
     {
-        $math = $this->mathService();
-        $capturedFiltros = null;
-
         $service = Mockery::mock(ColaMetricaService::class);
-        $service->shouldReceive('obtenerDatosPanel')
-            ->once()
-            ->andReturnUsing(function (array $filtros) use ($math, &$capturedFiltros): array {
-                $capturedFiltros = $filtros;
-                $simLambda = isset($filtros['sim_lambda']) ? (float) $filtros['sim_lambda'] : 4.0;
-                $simDuracion = isset($filtros['sim_duracion']) ? (int) $filtros['sim_duracion'] : 20;
-                $simServidores = isset($filtros['sim_servidores']) ? (int) $filtros['sim_servidores'] : 2;
-
-                return $this->panelFixture($math, $simLambda, $simDuracion, $simServidores);
-            });
+        $service->shouldNotReceive('obtenerDatosPanel');
         $this->app->instance(ColaMetricaService::class, $service);
-
-        $response = $this->admin()->get('/administracion/colas?sim_lambda=4&sim_duracion=20&sim_servidores=2');
-
-        $response->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('Análisis de Teoría de Colas')
-            ->assertSee('Medicina General')
-            ->assertSee('Dra. Lucía Flores')
-            ->assertSee('W empírico: Check-in → Cierre')
-            ->assertSee('Simulador interactivo «What-If» (M/M/1 y M/M/c)')
-            ->assertSee('16.0 min')
-            ->assertSee('36.0 min')
-            ->assertSee('53.3%')
-            ->assertSee('+1 médico (c = 3)')
-            ->assertSee('Notación de Kendall (M/M/1 y M/M/c)')
-            ->assertSee('aria-current="page"', false)
-            ->assertDontSee('@endsection');
-
-        $this->assertSame('4', (string) ($capturedFiltros['sim_lambda'] ?? ''));
-        $this->assertSame('20', (string) ($capturedFiltros['sim_duracion'] ?? ''));
-        $this->assertSame('2', (string) ($capturedFiltros['sim_servidores'] ?? ''));
+        $this->admin()->get('/administracion/colas?medico=MED1&especialidad=ESP1&sim_lambda=9&plan_replicas=100')
+            ->assertRedirect(route('administracion.agendas.index', ['medico' => 'MED1', 'especialidad' => 'ESP1']))
+            ->assertHeader('Cache-Control', 'no-store, private');
     }
 
-    public function test_what_if_simulator_renders_saturated_warning_and_minimum_servers(): void
+    public function test_agendas_without_selection_has_no_technical_controls_or_old_menu(): void
     {
-        $math = $this->mathService();
-        $service = Mockery::mock(ColaMetricaService::class);
-        $service->shouldReceive('obtenerDatosPanel')
-            ->once()
-            ->andReturn($this->panelFixture($math, 9.0, 20, 2));
-        $this->app->instance(ColaMetricaService::class, $service);
-
-        $this->admin()->get('/administracion/colas?sim_lambda=9&sim_duracion=20&sim_servidores=2')
-            ->assertOk()
-            ->assertSee('Saturado (Inestable)')
-            ->assertSee('Saturado (∞)')
-            ->assertSee('Mínimo estable (c = 4)');
+        $service = Mockery::mock(AgendaPlanningService::class);
+        $service->shouldReceive('page')->once()->with([])->andReturn($this->agendaFixture());
+        $this->app->instance(AgendaPlanningService::class, $service);
+        $this->admin()->get('/administracion/agendas')->assertOk()->assertSee('Agendas y horarios')
+            ->assertSee('data-agenda-filters', false)->assertSee('Últimos 30 días')
+            ->assertDontSee('Teoría de colas')->assertDontSee('sim_lambda')->assertDontSee('plan_replicas');
     }
 
     public static function invalidQueryInputs(): array
     {
         return [
-            'fecha_fin anterior' => [['fecha_inicio' => '2026-11-15', 'fecha_fin' => '2026-11-10'], 'fecha_fin'],
-            'rango mayor a 366 dias' => [['fecha_inicio' => '2024-01-01', 'fecha_fin' => '2026-11-19'], 'fecha_fin'],
-            'especialidad arreglo' => [['especialidad' => ['ESP000001']], 'especialidad'],
-            'medico invalido' => [['medico' => 'MED-01;DROP'], 'medico'],
-            'sim_lambda negativo' => [['sim_lambda' => '-1'], 'sim_lambda'],
-            'sim_duracion muy corta' => [['sim_duracion' => '2'], 'sim_duracion'],
-            'sim_servidores fuera de rango' => [['sim_servidores' => '99'], 'sim_servidores'],
+            'medico arreglo' => [['medico' => ['MED1']], 'medico'],
+            'especialidad arreglo' => [['especialidad' => ['ESP1']], 'especialidad'],
+            'medico SQL' => [['medico' => 'MED-01;DROP'], 'medico'],
+            'especialidad SQL' => [['especialidad' => "ESP1'"], 'especialidad'],
+            'medico largo' => [['medico' => str_repeat('M', 21)], 'medico'],
+            'especialidad larga' => [['especialidad' => str_repeat('E', 21)], 'especialidad'],
+            'periodo cero' => [['periodo' => 0], 'periodo'],
+            'periodo negativo' => [['periodo' => -7], 'periodo'],
+            'periodo no admitido' => [['periodo' => 60], 'periodo'],
+            'periodo arreglo' => [['periodo' => [30]], 'periodo'],
+            'periodo texto' => [['periodo' => 'mes'], 'periodo'],
+            'fecha arreglo' => [['fecha' => ['2026-11-28']], 'fecha'],
+            'fecha imposible' => [['fecha' => '2026-02-30'], 'fecha'],
+            'fecha formato' => [['fecha' => '28/11/2026'], 'fecha'],
         ];
     }
 
@@ -448,20 +434,20 @@ class AdministracionColasTest extends TestCase
 
         $this->admin()
             ->from('/administracion/colas')
-            ->get('/administracion/colas?'.http_build_query($query))
+            ->get('/administracion/agendas?'.http_build_query($query))
             ->assertRedirect('/administracion/colas')
             ->assertSessionHasErrors($expectedErrorField);
     }
 
     public function test_clinical_error_renders_recoverable_admin_error_screen(): void
     {
-        $service = Mockery::mock(ColaMetricaService::class);
-        $service->shouldReceive('obtenerDatosPanel')
+        $service = Mockery::mock(AgendaPlanningService::class);
+        $service->shouldReceive('page')
             ->once()
             ->andThrow(new ClinicalOperationException(503, 'Base de datos clínica no disponible.', 'SERVICIO_NO_DISPONIBLE'));
-        $this->app->instance(ColaMetricaService::class, $service);
+        $this->app->instance(AgendaPlanningService::class, $service);
 
-        $this->admin()->get('/administracion/colas')
+        $this->admin()->get('/administracion/agendas')
             ->assertStatus(503)
             ->assertSee('No se pudo completar')
             ->assertSessionHas('cod_usu', 'USU000004');
@@ -470,6 +456,10 @@ class AdministracionColasTest extends TestCase
     public function test_container_resolves_cola_metrica_service_with_real_dependencies_for_http_request(): void
     {
         $connection = Mockery::mock(Connection::class);
+        $connection->shouldReceive('transactionLevel')->once()->andReturn(0);
+        $connection->shouldReceive('transaction')->once()->andReturnUsing(fn ($callback) => $callback($connection));
+        $connection->shouldReceive('statement')->once()->with('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')->andReturnTrue();
+        $connection->shouldReceive('scalar')->once()->with('SELECT transaction_timestamp()::text')->andReturn('2026-11-19T12:00:00-04:00');
         $rolesQuery = Mockery::mock(Builder::class);
         $rolesQuery->shouldReceive('where')->with('cod_rol', 'ROL004')->once()->andReturnSelf();
         $rolesQuery->shouldReceive('where')->with('estado', 'Activo')->once()->andReturnSelf();
@@ -485,10 +475,10 @@ class AdministracionColasTest extends TestCase
         $database->shouldReceive('connection')->with('clinical')->andReturn($connection);
         $this->app->instance(DatabaseManager::class, $database);
 
-        $this->admin()->get('/administracion/colas')
-            ->assertOk()
-            ->assertSee('Análisis de Teoría de Colas')
-            ->assertSee('Sin flujo suficiente');
+        $this->admin();
+        $data = app(ColaMetricaService::class)->obtenerDatosPanel([]);
+        $this->assertSame([], $data['por_medico']);
+        $this->assertArrayHasKey('diagnostico', $data);
     }
 
     private function mathService(): ColaMetricaService
@@ -520,79 +510,34 @@ class AdministracionColasTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function panelFixture(ColaMetricaService $math, float $simLambda, int $simDuracion, int $simServidores): array
+    private function agendaFixture(): array
     {
-        $metricasEsp = $math->calcularMMc(4.0, 3.0, 2);
-        $metricasMed = $math->calcularMM1(2.0, 3.0);
+        $capture = new \DateTimeImmutable('2026-11-28T14:00:00-04:00');
 
-        return [
-            'fecha_clinica_hoy' => '2026-11-19',
-            'filtros_aplicados' => [
-                'fecha_inicio' => '2026-10-21',
-                'fecha_fin' => '2026-11-19',
-                'especialidad' => null,
-                'medico' => null,
-            ],
-            'catalogos' => [
-                'especialidades' => [
-                    ['codEsp' => 'ESP000001', 'nombreEspecialidad' => 'Medicina General', 'duracionConsultaMin' => 20, 'estado' => 'Activo'],
-                ],
-                'medicos' => [
-                    ['codMed' => 'MED000001', 'nombreCompleto' => 'Dra. Lucía Flores', 'estado' => 'Activo'],
-                ],
-            ],
-            'resumen_global' => [
-                'ambito' => 'Clínica completa',
-                'total_llegadas' => 160,
-                'total_atendidas' => 155,
-                'horas_efectivas' => 40.0,
-                'base_horas' => 'horarios',
-                'en_espera_hoy' => 4,
-                'w_empirico_minutos' => 34.5,
-                'muestra_empirica' => 120,
-                'metricas' => $metricasEsp,
-            ],
-            'por_especialidad' => [
-                [
-                    'cod_esp' => 'ESP000001',
-                    'nombre' => 'Medicina General',
-                    'estado_catalogo' => 'Activo',
-                    'servidores' => 2,
-                    'llegadas' => 160,
-                    'atendidas' => 155,
-                    'horas_efectivas' => 40.0,
-                    'base_horas' => 'horarios',
-                    'mu_promedio' => 3.0,
-                    'duracion_sugerida' => 20,
-                    'en_espera_hoy' => 4,
-                    'w_empirico_minutos' => 34.5,
-                    'muestra_empirica' => 120,
-                    'metricas' => $metricasEsp,
-                ],
-            ],
-            'por_medico' => [
-                [
-                    'cod_med' => 'MED000001',
-                    'nombre' => 'Dra. Lucía Flores',
-                    'estado_medico' => 'Activo',
-                    'especialidades_texto' => 'Medicina General',
-                    'duracion_minutos' => 20,
-                    'llegadas' => 80,
-                    'atendidas' => 78,
-                    'horas_efectivas' => 40.0,
-                    'base_horas' => 'horarios',
-                    'en_espera_hoy' => 2,
-                    'w_empirico_minutos' => 54.0,
-                    'muestra_empirica' => 60,
-                    'metricas' => $metricasMed,
-                ],
-            ],
-            'alertas' => [],
-            'simulacion' => $math->simularEscenariosComparativos($simLambda, $simDuracion, $simServidores),
-            'simulacion_es_referencia' => false,
-        ];
+        return ['doctors' => [], 'doctor' => null, 'schedules' => [], 'specialties' => [], 'selectedSpecialty' => null,
+            'statistics' => null, 'recommendation' => null, 'planningDate' => null, 'capturedAt' => $capture,
+            'period' => ['days' => 30, 'from' => '2026-10-30', 'to' => '2026-11-28'], 'filters' => []];
+    }
+
+    public function test_integrated_agenda_shows_empty_data_and_preserves_manual_forms(): void
+    {
+        $data = $this->agendaFixture();
+        $data['doctor'] = ['codMed' => 'MED1', 'nombreCompleto' => 'Médico sintético', 'estado' => 'Activo', 'duracionConsultaMin' => 20];
+        $data['doctors'] = [$data['doctor']];
+        $data['selectedSpecialty'] = ['code' => 'ESP1', 'name' => 'Especialidad sintética', 'duration' => 20];
+        $data['specialties'] = [$data['selectedSpecialty']];
+        $data['planningDate'] = '2026-11-29';
+        $quality = (new DurationStatisticsService)->analyze([], $data['capturedAt'], ['inicio' => '2026-10-30', 'fin' => '2026-11-28']);
+        $presenter = new AgendaPlanningPresenter;
+        $data['statistics'] = $presenter->statistics([], $quality, [], $data['capturedAt']);
+        $data['recommendation'] = $presenter->proposal([], $quality, [], true);
+        $service = Mockery::mock(AgendaPlanningService::class);
+        $service->shouldReceive('page')->once()->with(['medico' => 'MED1'])->andReturn($data);
+        $this->app->instance(AgendaPlanningService::class, $service);
+        $response = $this->admin()->get('/administracion/agendas?medico=MED1')->assertOk()
+            ->assertSee('Continuar registrando atenciones')->assertSee('Sin inicios válidos')->assertSee('Sin datos')
+            ->assertSee('Duración general de consulta')->assertSee('Guardar duración')->assertSee('vínculos activos')
+            ->assertSee('Agregar horario')->assertDontSee('Simulador')->assertDontSee('Aplicar agenda');
+        ClinicalVisualSnapshots::save('agendas-integradas-sin-historial', $response->getContent());
     }
 }

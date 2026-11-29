@@ -33,6 +33,8 @@ class SecretariaPanelTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Estos casos usan un servicio de recepción simulado. Los cupos se prueban con PostgreSQL aislado.
+        config(['clinic.features.priority_slots' => false]);
         $this->travelTo(Carbon::parse('2026-11-12 15:00:00', 'America/La_Paz'));
         $this->withoutVite();
         $notifications = $this->partialMock(AppointmentNotificationService::class);
@@ -81,6 +83,7 @@ class SecretariaPanelTest extends TestCase
             if ($method === 'GET') {
                 return match ($fixtureKey) {
                     '/derivaciones' => ['derivaciones' => [self::referral()], 'page' => 0, 'size' => 20, 'hayMas' => false],
+                    '/derivaciones/avisos' => ['derivaciones' => [self::referral()], 'pendingIds' => ['DER00000001']],
                     '/derivaciones/DER00000001' => self::referral(),
                     default => F::get($fixtureKey),
                 };
@@ -172,6 +175,7 @@ class SecretariaPanelTest extends TestCase
     {
         $this->secretary()->get($path)->assertOk()->assertSee($text)->assertSee('Ángela Secretaria')
             ->assertSee('Proyecto Clínica')->assertSee('<h1', false)->assertSee('id="contenido-principal"', false)
+            ->assertSee('data-referral-notices="'.route('secretaria.derivaciones.notices').'"', false)
             ->assertDontSee('administracion/')->assertDontSee('@endsection')
             ->assertHeader('Cache-Control', 'no-store, private');
     }
@@ -204,35 +208,62 @@ class SecretariaPanelTest extends TestCase
 
     public function test_dashboard_shows_high_priority_pending_referrals_above_appointments(): void
     {
-        $this->override = fn ($method, $path) => $path === '/derivaciones'
-            ? ['derivaciones' => [self::referral(['motivo' => 'Información clínica privada'])], 'hayMas' => true]
+        $this->override = fn ($method, $path) => $path === '/derivaciones/avisos'
+            ? ['derivaciones' => [self::referral(['motivo' => 'Información clínica privada'])], 'pendingIds' => ['DER00000001', 'DER00000002', 'DER00000003', 'DER00000004']]
             : null;
 
         $response = $this->secretary()->get('/secretaria/inicio')->assertOk()
-            ->assertSeeInOrder(['Avisos de derivación', 'Prioridad alta', 'Citas del día clínico'])
+            ->assertSeeInOrder(['Panel de Secretaría</h1>', 'id="referral-notices-title"', 'Prioridad administrativa alta', 'Citas del día clínico'], false)
+            ->assertSee('Avisos de derivación, 4 pendientes')
             ->assertSee('Medicina interna · Derivó Carlos Quispe')
             ->assertSee('12/11/2026 10:00')
+            ->assertSee('hace 5 horas')
             ->assertSee('href="'.route('secretaria.derivaciones.show', 'DER00000001').'"', false)
             ->assertSee('href="'.route('secretaria.derivaciones.index', ['estado' => 'Pendiente']).'"', false)
+            ->assertSee('href="'.route('secretaria.reservas.create', ['codDer' => 'DER00000001']).'"', false)
             ->assertDontSee('Información clínica privada');
 
-        $referralsCall = collect($this->recorded)->firstWhere('path', '/derivaciones');
-        $this->assertSame(['estado' => 'Pendiente', 'page' => 0, 'size' => 3], $referralsCall['data']);
+        $this->assertSame(['/derivaciones/avisos', '/secretaria/citas'], array_column($this->recorded, 'path'));
         ClinicalVisualSnapshots::save('secretaria-dashboard', $response->getContent());
     }
 
-    public function test_dashboard_refresh_returns_only_current_referral_notices(): void
+    public function test_referral_notices_return_confirmed_empty_state_without_loading_appointments(): void
     {
-        $this->override = fn () => ['derivaciones' => [], 'hayMas' => false];
+        $this->override = fn () => ['derivaciones' => [], 'pendingIds' => []];
 
-        $response = $this->secretary()->get('/secretaria/inicio', ['X-Clinical-Refresh' => '1'])
+        $response = $this->secretary()->getJson('/secretaria/derivaciones/avisos')
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('data-clinical-live-content', false)
-            ->assertSee('No hay derivaciones pendientes de agendar.')
-            ->assertDontSee('Prioridad alta')->assertDontSee('Citas del día clínico');
+            ->assertJsonPath('pendingIds', []);
+        $this->assertStringContainsString('No hay derivaciones pendientes de agendar.', $response->json('html'));
+        $this->assertStringNotContainsString('Citas del día clínico', $response->json('html'));
+        $this->assertSame(['/derivaciones/avisos'], array_column($this->recorded, 'path'));
+    }
 
-        $this->assertSame(['/derivaciones'], array_column($this->recorded, 'path'));
-        ClinicalVisualSnapshots::save('secretaria-referral-notices-empty', $response->getContent());
+    public function test_referral_notices_escape_html_and_exclude_clinical_fields(): void
+    {
+        $this->override = fn () => [
+            'pendingIds' => ['DER00000001'],
+            'derivaciones' => [self::referral(['nombrePaciente' => '<img src=x onerror=alert(1)>', 'motivo' => 'motivo reservado'])],
+        ];
+
+        $html = $this->secretary()->getJson('/secretaria/derivaciones/avisos')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('pendingIds', ['DER00000001'])->json('html');
+        $this->assertStringContainsString('&lt;img', $html);
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringNotContainsString('motivo reservado', $html);
+    }
+
+    public function test_referral_notices_fail_closed_on_outage_and_expiry(): void
+    {
+        $this->override = fn () => throw new ClinicalOperationException(503, 'Consulta temporalmente no disponible.');
+        $this->secretary()->getJson('/secretaria/derivaciones/avisos')
+            ->assertStatus(503)->assertSessionHas('cod_usu', 'USU000002')
+            ->assertJsonMissingPath('pendingIds')->assertJsonMissingPath('html');
+
+        $this->withSession(['auth_expires_at' => now()->subMinute()->toIso8601String()])
+            ->getJson('/secretaria/derivaciones/avisos')->assertRedirect(route('login'))->assertSessionMissing('cod_usu');
+        $this->assertCount(1, $this->recorded);
     }
 
     public function test_all_secretary_routes_require_session(): void
@@ -240,6 +271,7 @@ class SecretariaPanelTest extends TestCase
         foreach (self::screens() as [$path]) {
             $this->get($path)->assertRedirect(route('login'));
         }
+        $this->getJson('/secretaria/derivaciones/avisos')->assertRedirect(route('login'));
         foreach (['/secretaria/reservas', '/secretaria/checkin', '/secretaria/citas/CIT00000001/cancelar', '/secretaria/citas/CIT00000001/inasistencia'] as $path) {
             $this->post($path)->assertRedirect(route('login'));
         }
@@ -258,6 +290,7 @@ class SecretariaPanelTest extends TestCase
         foreach (self::screens() as [$path]) {
             $this->secretary()->get($path)->assertForbidden();
         }
+        $this->secretary()->getJson('/secretaria/derivaciones/avisos')->assertForbidden()->assertJsonMissingPath('html');
         foreach (['/secretaria/reservas', '/secretaria/checkin', '/secretaria/citas/CIT00000001/cancelar', '/secretaria/citas/CIT00000001/inasistencia'] as $path) {
             $this->post($path)->assertForbidden();
         }
@@ -386,7 +419,9 @@ class SecretariaPanelTest extends TestCase
             ->assertRedirect(route('secretaria.citas.show', 'CIT00000001'))->assertSessionHas('success');
         $postCall = collect($this->recorded)->firstWhere('method', 'POST');
         $this->assertSame(['codPac' => 'PAC000001', 'codSlot' => 'SLT00000001'], $postCall['data']);
-        $this->withCookie(config('session.cookie'), session()->getId())->get('/secretaria/citas/CIT00000001')->assertOk()->assertSee('Reserva confirmada')->assertSee('Ventanilla')->assertSee('Confirmada');
+        $this->withCookie(config('session.cookie'), session()->getId());
+        $this->get('/secretaria/derivaciones/avisos', ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        $this->get('/secretaria/citas/CIT00000001')->assertOk()->assertSee('Reserva confirmada')->assertSee('Ventanilla')->assertSee('Confirmada');
     }
 
     public function test_reservation_conflict_refreshes_slots_and_preserves_safe_context(): void
@@ -404,7 +439,9 @@ class SecretariaPanelTest extends TestCase
         $target = $response->headers->get('Location');
         $this->assertStringNotContainsString('codSlot', $target);
         $this->override = null;
-        $this->withCookie(config('session.cookie'), session()->getId())->get($target)->assertOk()->assertSee('El cupo ya no está disponible')->assertSee('16:00');
+        $this->withCookie(config('session.cookie'), session()->getId());
+        $this->get('/secretaria/derivaciones/avisos', ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        $this->get($target)->assertOk()->assertSee('El cupo ya no está disponible')->assertSee('16:00');
     }
 
     public function test_patient_restriction_is_still_enforced_on_direct_post(): void

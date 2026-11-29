@@ -12,7 +12,7 @@ class ReceptionResponses
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if ($response->getStatusCode() === 503 && ! $response->isRedirection()) {
+        if ($response->getStatusCode() === 503 && ! $request->routeIs('secretaria.cupos.*') && ! $response->isRedirection()) {
             $message = 'No fue posible validar la sesión o consultar el servicio. Tu sesión se conserva. Reintenta en unos momentos.';
             $response = $request->expectsJson() ? response()->json(['message' => $message], 503) : self::error(503, $message);
         }
@@ -26,6 +26,8 @@ class ReceptionResponses
             $request->session()->invalidate();
             $request->session()->regenerateToken();
             $response = redirect()->route('login')->withErrors(['authentication' => $exception->getMessage()]);
+        } elseif ($request->routeIs('secretaria.derivaciones.notices')) {
+            $response = response()->json(['message' => $exception->getMessage()], $exception->status);
         } elseif (! $request->isMethod('GET') && ! in_array($exception->status, [403, 404, 423], true)) {
             $response = back()->withInput(self::safeInput($request))
                 ->withErrors(['api' => $exception->getMessage()])->with('api_status', $exception->status);

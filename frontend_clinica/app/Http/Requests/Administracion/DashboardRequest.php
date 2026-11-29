@@ -5,13 +5,15 @@ namespace App\Http\Requests\Administracion;
 use DateTimeImmutable;
 use Illuminate\Validation\Validator;
 
-class DashboardRequest extends ColaAnalisisRequest
+class DashboardRequest extends AdminRequest
 {
     protected $redirectRoute = 'administracion.home';
 
     public function rules(): array
     {
-        return array_intersect_key(parent::rules(), array_flip(['especialidad', 'medico'])) + [
+        return [
+            'especialidad' => ['bail', 'nullable', 'string', 'regex:/^[A-Za-z0-9]+$/D', 'max:20'],
+            'medico' => ['bail', 'nullable', 'string', 'regex:/^[A-Za-z0-9]+$/D', 'max:20'],
             'vista' => ['sometimes', 'required', 'string', 'in:hoy,analisis,gestion'],
             'periodo' => ['sometimes', 'required', 'string', 'in:hoy,semana,mes,personalizado'],
             'desde' => ['bail', 'exclude_unless:periodo,personalizado', 'required', 'date_format:Y-m-d'],
@@ -44,6 +46,6 @@ class DashboardRequest extends ColaAnalisisRequest
 
     public function attributes(): array
     {
-        return ['periodo' => 'período', 'desde' => 'fecha inicial', 'hasta' => 'fecha final'] + parent::attributes();
+        return ['periodo' => 'período', 'desde' => 'fecha inicial', 'hasta' => 'fecha final', 'medico' => 'médico', 'especialidad' => 'especialidad'] + parent::attributes();
     }
 }

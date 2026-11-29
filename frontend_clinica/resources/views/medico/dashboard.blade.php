@@ -18,4 +18,5 @@
         <div class="m-section-heading m-agenda-heading"><h2 id="agenda-hoy">Agenda de hoy</h2><a href="{{ route('medico.agenda.index', ['fecha' => $fecha]) }}">Cambiar fecha</a></div>
         @include('medico.partials.appointments-table', ['appointments' => $citas, 'overview' => true])
     </section>
+<x-queue-tracker :endpoint="route('medico.seguimiento')" />
 @endsection

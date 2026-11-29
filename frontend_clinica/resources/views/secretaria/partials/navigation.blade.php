@@ -9,5 +9,8 @@
         ['secretaria.historial.index', 'Historial', 'history', request()->routeIs('secretaria.historial.*')],
     ] as [$destination, $label, $icon, $active])
         <a href="{{ route($destination) }}" @if($active) aria-current="page" @endif><x-admin.icon :name="$icon" />{{ $label }}</a>
+        @if($destination === 'secretaria.derivaciones.index' && app(\App\Services\Clinical\CupoService::class)->disponible(request()))
+            <a href="{{ route('secretaria.cupos.index') }}" @if(request()->routeIs('secretaria.cupos.*')) aria-current="page" @endif><x-admin.icon name="bell" />Cupos prioritarios</a>
+        @endif
     @endforeach
 </nav>

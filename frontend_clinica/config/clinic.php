@@ -25,6 +25,7 @@ return [
 
     'features' => [
         'google_oauth' => env('CLINIC_GOOGLE_OAUTH_ENABLED', false),
+        'priority_slots' => env('CLINIC_PRIORITY_SLOTS_ENABLED', false),
         'google_client_id' => env('GOOGLE_CLIENT_ID'),
         'google_client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'google_redirect_uri' => env('GOOGLE_REDIRECT_URI', 'http://127.0.0.1:8000/auth/google/callback'),

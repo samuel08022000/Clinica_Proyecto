@@ -1,4 +1,4 @@
-@props(['rows', 'label', 'title'])
+@props(['rows', 'label', 'title', 'center' => null, 'centerLabel' => null])
 @php
     $total = array_sum(array_column($rows, 'value'));
     $offset = 0;
@@ -15,8 +15,8 @@
                 @php($offset += $share)
             @endforeach
         </g>
-        <text class="ad-donut-total" x="90" y="88" text-anchor="middle">{{ number_format($total, 0, ',', '.') }}</text>
-        <text class="ad-donut-unit" x="90" y="109" text-anchor="middle">{{ $label }}</text>
+        <text class="ad-donut-total" x="90" y="88" text-anchor="middle">{{ $center ?? number_format($total, 0, ',', '.') }}</text>
+        <text class="ad-donut-unit" x="90" y="109" text-anchor="middle">{{ $centerLabel ?? $label }}</text>
     </svg>
     <dl class="ad-legend">
         @foreach($rows as $row)

@@ -17,4 +17,5 @@
     </form>
     </details>
     @include('medico.partials.appointments-table', ['appointments' => $citas])
+<x-queue-tracker :endpoint="route('medico.seguimiento', ['fecha' => $fecha])" />
 @endsection

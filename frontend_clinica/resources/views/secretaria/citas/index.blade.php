@@ -9,4 +9,5 @@
         <x-appointments-table :appointments="$page['citas']" />
         <x-admin.pagination :page="$page" :count="count($page['citas'])" />
     </div>
+<x-queue-tracker :endpoint="route('secretaria.seguimiento', array_filter(['medico' => request('codMed'), 'fecha' => request('fecha')]))" />
 @endsection

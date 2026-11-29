@@ -1,0 +1,342 @@
+DEFENSA MATEMÁTICA — TEORÍA DE COLAS Y PLANIFICACIÓN ASISTIDA
+Fecha: 28-11-2026. Modelo dinámico dynamic-queue-3.0; planificación planning-4.0.
+
+Alcance y lectura
+La teoría de colas estudia llegadas, recursos de servicio, espera y salida. Aquí permite describir tiempos y ensayar agendas; no decide tratamientos, prioridades clínicas ni cuándo debe terminar una consulta. Un médico es un recurso físico incluso si atiende varias especialidades. Las agendas independientes se analizan por recurso. M/M/c queda como hipótesis de una cola común con servidores intercambiables.
+λ es una tasa de llegadas (pacientes/hora); μ, tasa por servidor (pacientes/hora); ρ, carga adimensional. L y Lq son números medios de pacientes en sistema y esperando; W y Wq, tiempos medios en sistema y esperando. Un promedio estacionario no es el tiempo restante de una persona concreta.
+
+Se distinguen seis clases de resultado: referencia analítica teórica; tiempos realmente observados; reconstrucción con configuración actual; simulación hipotética; proyección orientativa no calibrada; predicción calibrada. La última NO se acredita en este proyecto. Las muestras sintéticas prueban coherencia y abstención, no calibración clínica.
+
+Trazabilidad
+Las rutas siguientes parten de frontend_clinica/. Q = app/Services/Queues/; U = tests/Unit/Queues/; P = tests/Postgres/. Las pruebas citadas son métodos existentes; los ejemplos manuales son cálculos propios, no citas textuales de fuentes. La evidencia ejecutada está en C:/Users/LENOVO/.codex/artifacts/colas-fase4-2026-11-28/.
+
+01. Tasa de llegadas
+1 Nombre: tasa observada/reconstruida de llegadas.
+2 Expresión: λ=N_A/T_h; T_h=T_min/60.
+3 Variables: N_A llegadas acreditadas del mismo ámbito; T exposición temporal comparable.
+4 Unidades: pacientes/hora.
+5 Condiciones: denominador positivo y explícito; misma jornada/recurso; acreditación de A y actor. La fachada también presenta carga reconstruida de agenda, identificada como tal.
+6 Ejemplo: 12 llegadas en 240 min → 12/4=3 pacientes/hora.
+7 Código: app/Services/Administration/ColaMetricaService.php, obtenerDatosPanel/consultarPanel; Q/DurationStatisticsService::analyze.
+8 Prueba: U/QueueEngineTest::test_overlap_and_unknown_arrivals_are_not_interpreted_as_zero_demand; P/QueueObservationIntegrationTest::test_real_legacy_data_has_no_invented_start_and_independent_denominators.
+9 Uso: comparar demanda con capacidad del recurso.
+10 Límites: una cita programada no prueba llegada; registros incompletos no significan λ=0. El calendario actual no acredita exposición laboral histórica.
+
+02. Tasa de servicio
+1 Nombre: tasa nominal y tasa empírica.
+2 Expresión: μ_nom=60/d; μ_emp=60/media(S).
+3 Variables: d duración configurada; S duraciones válidas terminadas de un mismo ámbito.
+4 Unidades: pacientes/hora, d y S en minutos.
+5 Condiciones: duración positiva; μ_emp con muestra y cobertura temporal declaradas. Prioridad de configuración: vínculo médico-especialidad → médico → especialidad.
+6 Ejemplo: d=30 → μ_nom=2/h; media(S)=40 → μ_emp=1,5/h.
+7 Código: ColaMetricaService::ensamblarPanel y resolverDuracionEfectiva; Q/QueueAnalysisService::enrich y DurationStatisticsService::analyze.
+8 Prueba: U/QueueEngineTest::test_known_queue_models_and_little_are_consistent; P/QueueObservationIntegrationTest::test_real_legacy_data_has_no_invented_start_and_independent_denominators.
+9 Uso: referencia de capacidad y parámetros sintéticos descriptivos.
+10 Límites: la reciprocidad de una media no autoriza acortar consultas; heterogeneidad y censura pueden sesgar la muestra.
+
+03. Intensidad y estabilidad
+1 Nombre: carga teórica y mínimo estable.
+2 Expresión: a=λ/μ; ρ=a/c; estabilidad ρ<1; c_min=floor(a)+1 si λ>0 y μ>0.
+3 Variables: c servidores simultáneos homogéneos de una cola común.
+4 Unidades: a en cargas de servidor; ρ adimensional; c entero.
+5 Condiciones: modelo estacionario; demanda cero devuelve mínimo 0; μ desconocida/cero impide calcular el mínimo.
+6 Ejemplo: λ=6, μ=2 → a=3; c=3 satura; c_min=4; ρ con cuatro =0,75.
+7 Código: Q/QueueMath::stable, minimumServers, rateRatio, mmc.
+8 Prueba: U/PredictionEvaluationTest::test_numerical_abstention_does_not_mislabel_theoretical_stability_or_minimum_servers.
+9 Uso: diagnosticar hipótesis de congestión.
+10 Límites: estabilidad no es agenda óptima ni meta laboral. El cociente corrige redondeo a entero dentro de 4 épsilon de máquina escalados (p.ej. 0,6/0,2). Fuera de ello, si ρ<1 pero 1−ρ≤10^-12 se publica frontera_numerica y tiempos desconocidos; se distingue de saturación. La distinción en unos pocos ULP tiene precisión limitada.
+
+04. M/M/1
+1 Nombre: cola Markoviana de servidor único.
+2 Expresión: ρ=λ/μ; P0=1−ρ; P(esperar)=ρ; Lq=ρ²/(1−ρ); Wq=Lq/λ; W=Wq+1/μ; L=λW.
+3 Variables: L incluye consulta; Lq sólo espera; W incluye servicio.
+4 Unidades: tasas por hora, W en horas; interfaz multiplica tiempos por 60.
+5 Condiciones: Poisson, servicio exponencial independiente, FIFO compatible, capacidad constante, sin abandonos, régimen estacionario estable y λ>0.
+6 Ejemplo: λ=2/h, μ=3/h → ρ=2/3, P0=1/3, Lq=4/3, Wq=2/3 h=40 min, W=60 min, L=2.
+7 Código: Q/QueueMath::mm1 delega a mmc(c=1).
+8 Prueba: U/QueueEngineTest::test_known_queue_models_and_little_are_consistent y test_saturation_unknowns_zero_service_and_numerical_boundary.
+9 Uso: referencia por médico, con supuestos visibles. Fuente conceptual [S1].
+10 Límites: citas programadas, pausas y servicios heterogéneos violan hipótesis; no genera por sí sola una espera individual calibrada. Sin demanda acreditada se retiran tiempos en lugar de inventar observaciones.
+
+05. Erlang C y M/M/c
+1 Nombre: probabilidad de esperar con c servidores; indicadores M/M/c.
+2 Expresión: P0=[Σ(n=0..c−1) a^n/n! + a^c/(c!(1−ρ))]^-1; C=P0 a^c/[c!(1−ρ)]; Wq=C/(cμ−λ); W=Wq+1/μ; Lq=λWq; L=λW.
+3 Variables: a=λ/μ, ρ=a/c, C=P(esperar).
+4 Unidades: probabilidades adimensionales; W en horas con tasas/hora; L en pacientes.
+5 Condiciones: hipótesis M/M/1 más cola común, compatibilidad y homogeneidad de c recursos simultáneos; ρ<1.
+6 Ejemplo: λ=4/h, μ=3/h, c=2 → a=4/3, ρ=2/3, P0=1/5, C=8/15, Wq=16 min, W=36 min, Lq=16/15, L=12/5.
+7 Código: Q/QueueMath::mmc. C se obtiene por recurrencia Erlang B, B0=1, Bn=a B(n−1)/(n+a B(n−1)); C=Bc/(1−ρ+ρBc), evitando factoriales desbordados.
+8 Prueba: U/QueueEngineTest::test_known_queue_models_and_little_are_consistent; tests/Feature/AdministracionColasTest (simulador hipotético).
+9 Uso: simulador explícitamente hipotético; referencia docente [S1].
+10 Límites: no sumar médicos independientes como si compartieran cola; mínimo estable no garantiza un máximo de espera. P0 puede redondearse a 0 por subdesbordamiento en escenarios extremos.
+
+06. Ley de Little
+1 Nombre: relación entre flujo, población y tiempo.
+2 Expresión: L=λW; Lq=λWq.
+3 Variables: λ flujo efectivo del mismo sistema; L población media temporal; W estancia media de ese flujo.
+4 Unidades: (pacientes/hora)×horas=pacientes.
+5 Condiciones: misma frontera y población, medias finitas y régimen comparable. [S2] demuestra una versión estacionaria con condiciones explícitas.
+6 Ejemplo: 3/h×(40/60 h)=2 pacientes de media.
+7 Código: Q/QueueMath::mmc, kingman.
+8 Prueba: U/QueueEngineTest::test_known_queue_models_and_little_are_consistent.
+9 Uso: coherencia entre indicadores analíticos.
+10 Límites: no multiplicar tasas de una cohorte por tiempos de otra; una captura de cola actual no estima necesariamente el L estacionario.
+
+07. Kingman
+1 Nombre: aproximación de espera media GI/GI/1, presentada como G/G/1.
+2 Expresión: Wq≈[(Ca²+Cs²)/2]×[ρ/(1−ρ)]×E[S]; Ca=sd(intervalos)/media(intervalos); Cs=sd(S)/media(S).
+3 Variables: coeficientes de variación de interllegadas y servicio; ρ=λE[S] con unidades compatibles.
+4 Unidades: E[S] en minutos implica Wq en minutos.
+5 Condiciones: servidor único, homogeneidad, independencia apropiada, estabilidad, variabilidad observada suficiente; aproximación especialmente motivada por tráfico intenso [S3].
+6 Ejemplo: λ=2/h, E[S]=20 min, Ca²=0,25, Cs²=1 → ρ=2/3; Wq≈0,625×2×20=25 min; W≈45 min.
+7 Código: Q/QueueMath::kingman; QueueAnalysisService::enrich obtiene variabilidad sin puentear pausas/noches.
+8 Prueba: U/QueueEngineTest::test_kingman_has_units_and_does_not_invent_probabilities y test_arrival_variability_does_not_bridge_pauses_or_nights.
+9 Uso: referencia de sensibilidad a variabilidad.
+10 Límites: no aporta probabilidades de Erlang; no aplica automáticamente a toda agenda no estacionaria. Ca/Cs desconocidos o frontera numérica retiran la estimación. No es límite clínico.
+
+08. Media
+1 Nombre: media aritmética.
+2 Expresión: x̄=Σxi/n.
+3 Variables: xi observaciones finitas válidas del mismo indicador; n su denominador.
+4 Unidades: las de xi (habitualmente minutos).
+5 Condiciones: n>0; cada indicador tiene su propia selección válida.
+6 Ejemplo: [10,20,30] → 60/3=20 min.
+7 Código: Q/DurationStatisticsService::describe, analyze.
+8 Prueba: U/QueueEngineTest::test_statistics_use_sample_variance_and_type_seven_quantiles.
+9 Uso: duración, espera, total, retraso; parámetros descriptivos de simulación.
+10 Límites: sin muestra devuelve null; n no demuestra representatividad. La identidad de medias requiere la misma cohorte válida.
+
+09. Varianza, desviación y CV
+1 Nombre: dispersión muestral.
+2 Expresión: s²=Σ(xi−x̄)²/(n−1); s=√s²; CV=s/x̄.
+3 Variables: n número válido; x̄ media positiva para CV.
+4 Unidades: s² min², s min, CV adimensional.
+5 Condiciones: n>1 para s; media>0 para CV.
+6 Ejemplo: [10,20,30], s²=(100+0+100)/2=100; s=10; CV=0,5.
+7 Código: Q/DurationStatisticsService::describe.
+8 Prueba: U/QueueEngineTest::test_statistics_use_sample_variance_and_type_seven_quantiles.
+9 Uso: advertir variabilidad y parametrizar escenarios; no imponer ritmos asistenciales.
+10 Límites: una observación no tiene varianza muestral estimable; no reemplazarla por cero.
+
+10. Mediana y percentiles
+1 Nombre: cuantil empírico tipo 7.
+2 Expresión: h=(n−1)p; j=floor(h); Qp=x[j]+(h−j)(x[min(j+1,n−1)]−x[j]), ordenación desde índice 0. Mediana=Q0,5.
+3 Variables: p∈[0,1], datos ordenados x, n>0.
+4 Unidades: las de x.
+5 Condiciones: convención declarada y misma selección válida.
+6 Ejemplo: [10,20,30], P80: h=1,6 →20+0,6×10=26; P90=28; mediana=20.
+7 Código: Q/DurationStatisticsService::percentile, quantileSorted, describe.
+8 Prueba: U/QueueEngineTest::test_statistics_use_sample_variance_and_type_seven_quantiles.
+9 Uso: describir cola de duraciones/esperas; clasificación de métodos [S4].
+10 Límites: tipo 7 es la convención del programa, NO el estimador recomendado por Hyndman/Fan. Un P90 de 30 datos no asegura cobertura predictiva del 90 %.
+
+11. Capacidad nominal integrada
+1 Nombre: capacidad de recursos independientes con exposición propia.
+2 Expresión: K=Σm ∫ μm(t)1_disponible(t)dt; por tramos K=Σm μm Tm. Slots factibles se cuentan sobre intervalos compatibles, sin duplicar alternativas de especialidad.
+3 Variables: Tm horas disponibles del recurso m; μm tasa/h; unión de cortes protegidos evita doble resta.
+4 Unidades: pacientes equivalentes nominales; slots reservables, enteros.
+5 Condiciones: recursos físicos distintos, exposición explícita y configuración conocida.
+6 Ejemplo: médico A 4h×2/h=8; B 2h×2/h=4; total12. No usar promedio de horas por promedio de tasas.
+7 Código: Q/ResourceCalendarService::nominal, day, feasibleSlots, union, subtract.
+8 Prueba: U/QueueEngineTest::test_capacity_is_twelve_and_slot_alternatives_are_not_double_counted y test_calendar_subtracts_union_of_cuts_and_clips_current_day.
+9 Uso: dimensión de agenda y oferta factible.
+10 Límites: reconstrucción actual no prueba disponibilidad histórica realmente trabajada; capacidad nominal no equivale a pacientes efectivamente atendidos.
+
+12. Espera actual
+1 Nombre: espera transcurrida desde check-in.
+2 Expresión: W_actual=t−A mientras no exista B válido.
+3 Variables: t captura PostgreSQL consistente; A llegada acreditada.
+4 Unidades: minutos calculados con segundos y microsegundos.
+5 Condiciones: A≤t y actor de check-in; fecha clínica America/La_Paz.
+6 Ejemplo: A=08:55:15, t=09:00:45 →5,5 min.
+7 Código: Q/DynamicQueueProjector::project; QueueObservedTimes transporta valores; QueueEstimatePresenter::patient.
+8 Prueba: U/DynamicQueueProjectionTest::test_waiting_elapsed_and_remaining_are_different_and_stop_on_start.
+9 Uso: paciente y recepción distinguen espera ya vivida de proyección restante.
+10 Límites: detiene el contador al comenzar; sin A no se inventa cero ni se usa H como llegada.
+
+13. Espera concluida
+1 Nombre: espera real concluida.
+2 Expresión: W_real=B−A.
+3 Variables: B inicio real; A llegada acreditada de esa cita.
+4 Unidades: minutos, precisión interna subsegundo.
+5 Condiciones: A≤B≤captura, ambas marcas válidas.
+6 Ejemplo: A=08:55, B=09:07 →12 min, sin cambiar después del inicio.
+7 Código: Q/DynamicQueueProjector::project; DurationStatisticsService::analyze.
+8 Prueba: U/DynamicQueueProjectionTest::test_observed_example_has_independent_exact_durations_and_signed_arrival.
+9 Uso: seguimiento y análisis histórico.
+10 Límites: cierre sin B no permite reconstruir espera; se informa exclusión de esa métrica.
+
+14. Duración real
+1 Nombre: duración observada de servicio y duración en curso.
+2 Expresión: S=F−B al cerrar; S_actual=t−B mientras la consulta siga abierta.
+3 Variables: F cierre real; B inicio real.
+4 Unidades: minutos con microsegundos.
+5 Condiciones: B≤F≤t; para consulta abierta B≤t y F ausente.
+6 Ejemplo: B=09:07:00, F=09:27:30 →20,5 min; no crece después del cierre.
+7 Código: Q/DynamicQueueProjector::project; DurationStatisticsService::analyze.
+8 Prueba: U/DynamicQueueProjectionTest::test_positive_subsecond_consultation_is_not_truncated_to_zero; P/DynamicQueueIntegrationTest::test_checkin_start_and_finish_feed_own_projection_and_preserve_marks.
+9 Uso: incorporar cada consulta válida al histórico derivable.
+10 Límites: media no es duración máxima; consulta abierta queda censurada para S final y no entrena como duración terminada.
+
+15. Tiempo total
+1 Nombre: tiempo desde check-in hasta cierre.
+2 Expresión: W_total=F−A=W_real+S, para la misma observación válida.
+3 Variables: A,B,F de una sola cita, sin mezclar cohortes.
+4 Unidades: minutos.
+5 Condiciones: A≤B≤F; el total F−A puede conocerse aunque falte B, pero en ese caso no se divide en espera y servicio.
+6 Ejemplo: A08:55,B09:07,F09:27:30 →32,5=12+20,5.
+7 Código: Q/DurationStatisticsService::analyze; DynamicQueueProjector::project.
+8 Prueba: U/QueueEngineTest::test_wait_service_total_lateness_and_missing_starts_are_distinct; U/PlanningConservationTest::test_recovery_does_not_interrupt_service_and_chronology_uses_the_same_cohort.
+9 Uso: historial completo del paciente.
+10 Límites: no comprobar identidad sumando medias de muestras diferentes; mostrar n por indicador.
+
+16. Retraso y desviación de llegada
+1 Nombre: retraso respecto al programa y llegada anticipada/tardía.
+2 Expresión: R=max(0,B−H); T=A−H.
+3 Variables: H fecha y hora local programada; A llegada; B inicio real.
+4 Unidades: minutos; T con signo.
+5 Condiciones: H válida en zona clínica; marcas reales acreditadas.
+6 Ejemplo: H09:00,A08:55,B09:07 →R=7; T=−5 (anticipada). A09:04 produciría T=+4.
+7 Código: Q/DurationStatisticsService::analyze; DynamicQueueProjector::project.
+8 Prueba: U/DynamicQueueProjectionTest::test_observed_example_has_independent_exact_durations_and_signed_arrival.
+9 Uso: distinguir demora de agenda de espera posterior a llegada.
+10 Límites: no interpretar retraso como negligencia ni priorización clínica automática.
+
+17. Lindley adaptada al calendario
+1 Nombre: propagación de comienzo/fin por recurso.
+2 Expresión: candidato_i=max(Ai,Hi,F(i−1)); Bi=primer inicio compatible(candidato_i,Si,calendario); Fi=Bi+Si. Sin calendario: Wi=max(0,W(i−1)+S(i−1)−interllegada_i) en FIFO [S5].
+3 Variables: Ai,Hi,Si del escenario; F previo; calendario autorizado y cortes.
+4 Unidades: minutos desde inicio del día; instantes absolutos en proyección real.
+5 Condiciones: orden explícito de ese escenario, recurso único, sin atención anticipada y servicio no interrumpido. Pausas/bloqueos desplazan inicios al intervalo que permita terminar; recuperación sólo retira nuevas reservas.
+6 Ejemplo: H=[480,510,540], A=H, S=[40,30,30] →B=[480,520,550], espera=[0,10,10]. Recuperación540–545 y tercer H545 →B550, espera tercera5; la atención anterior continúa hasta550.
+7 Código: Q/DiscreteEventSimulator::simulate, nextStart; DynamicQueueProjector::project.
+8 Prueba: U/QueueEngineTest::test_lindley_propagates_delay_and_a_margin_partly_recovers_it; U/DynamicQueueProjectionTest::test_lindley_hand_calculated_scenario_reuses_discrete_event_engine.
+9 Uso: simular propagación y ensayar recuperación.
+10 Límites: el orden real sigue bajo control médico; futuras llegadas/urgencias/cambios pueden invalidar la proyección. El cambio de H con la misma desviación de llegada es una hipótesis explícita, no una modificación de citas reales.
+
+18. Servicio restante condicionado
+1 Nombre: residual empírico R_e=(S−e | S>e).
+2 Expresión: media residual=Σ(Sj−e)1(Sj>e)/n_cola; bajo=min(media,Q10); alto=max(media,Q90) de los residuales.
+3 Variables: e tiempo ya consumido; Sj servicios completos pasados comparables; n_cola supervivientes.
+4 Unidades: minutos.
+5 Condiciones: umbral de muestra/días/cantidad superviviente; valores positivos finitos. Por defecto30 observaciones,5días,5supervivientes, sin demostrar calibración.
+6 Ejemplo ilustrativo con umbrales5/3: S=[20,30,40,50,60], e35 →residuales[5,15,25], media15, Q10=7,Q90=23. Con e60 no quedan supervivientes: abstención, NO0.
+7 Código: Q/ConditionalServiceEstimator::estimate; DynamicQueueProjector::project.
+8 Prueba: U/DynamicQueueProjectionTest::test_current_service_uses_conditional_residual_and_propagates_next_start y test_overrun_does_not_become_a_zero_residual_and_sparse_tail_abstains.
+9 Uso: propagar una consulta abierta usando duración ya transcurrida.
+10 Límites: sesgo de selección, representatividad y colas escasas; superar la media no implica terminar. Los cuantiles propagados no son un intervalo predictivo validado.
+
+19. Simulación de eventos discretos y demanda
+1 Nombre: contabilidad de una réplica.
+2 Expresión: D=atendidos+no_atendidos+cancelados+inasistentes; no_atendidos=diferidos+sin_cierre_por_limite; atendidos=en_jornada+fuera_jornada.
+3 Variables: D solicitudes exógenas identificadas; diferido sin slot; sin cierre requiere recursos/límites del escenario.
+4 Unidades: personas/solicitudes sintéticas, no tasas.
+5 Condiciones: mismas identidades y componentes por alternativa; slots con recurso explícito si hay varios médicos; especialidad compatible.
+6 Ejemplo: D=12, atendidos7, diferidos3, sin_cierre1, cancelado1, inasistentes0 →7+(3+1)+1=12.
+7 Código: Q/DiscreteEventSimulator::patients, uniform, simulate; ScheduleRecommendationService::recommend.
+8 Prueba: U/QueueEngineTest::test_simulation_is_reproducible_preserves_demand_and_patient_draws; U/PlanningConservationTest::test_campaign_conserves_demand_and_exposes_abstentions_without_claiming_calibration y test_specialty_slots_find_the_compatible_patient_without_losing_the_other.
+9 Uso: comparar 12 escenarios sin borrar demanda sobrante. Cronología conserva cada identidad y censura.
+10 Límites: cancelación/ausencia son componentes latentes que se materializan al asignar slot; sin slot sigue diferido. No se rellena cancelación automáticamente. Sobretiempo simulado no autoriza jornada laboral.
+
+20. Recuperación y ociosidad
+1 Nombre: reserva y ocupación descriptiva de recuperación.
+2 Expresión: reservado=medida(unión intervalos recuperación); ocupado=medida(recuperación ∩ atención); no_usado=reservado−ocupado. Ocioso=disponible−medida(atención ∩ disponible).
+3 Variables: uniones de intervalos por recurso; capacidad retirada=max(0,slots_A−slots_B).
+4 Unidades: minutos; capacidad en citas.
+5 Condiciones: no contar solapes dos veces; recuperación no es pausa ni cupo preventivo/extraordinario; comparar con contrafactual A para atribuir mejora.
+6 Ejemplo: recuperación540–550, atención520–555 →10min ocupados; segunda marca igual no duplica10. Si atención termina545 →5ocupados/5no usados.
+7 Código: Q/DiscreteEventSimulator::simulate; ResourceCalendarService::intersection, minutes; ScheduleRecommendationService::recommend.
+8 Prueba: U/PlanningConservationTest::test_recovery_does_not_interrupt_service_and_chronology_uses_the_same_cohort.
+9 Uso: mostrar espacio reservado, capacidad retirada y efecto pareado en espera.
+10 Límites: ocupado no equivale a beneficio causal. Los márgenes simulados NO están protegidos contra reservas en las27tablas; requieren entidad futura. El tiempo ocioso depende del calendario definido, no mide productividad clínica real.
+
+21. Dominancia y selección multiobjetivo
+1 Nombre: Pareto y preferencia del escenario.
+2 Expresión: A domina B si todos sus costos≤los deB y alguno<; costos=[P90,no_atendidos,sobretiempo,ocioso,−atendidos]. Equilibrio: min max_k[(fk−min fk)/(max fk−min fk)] sobre propuestas factibles no dominadas; rango0 aporta0.
+3 Variables: alternativas concretas del mismo escenario, métricas comparables, metas de cobertura/utilización elegidas.
+4 Unidades: Pareto conserva unidades por métrica; arrepentimientos normalizados adimensionales.
+5 Condiciones: ninguna métrica requerida desconocida; conjunto de alternativas acotado. Otros objetivos usan orden lexicográfico explícito, no pesos aprobados.
+6 Ejemplo: A atiende10 con espera30; B atiende6 con espera10: no hay dominancia por menor espera, porque B pierde4atenciones. Preferencia de cobertura puede destacarA; de esperaB.
+7 Código: Q/ScheduleRecommendationService::dominates; PlanningDecisionService::choose.
+8 Prueba: U/PlanningDecisionTest::test_objectives_choose_different_tradeoffs_without_a_universal_optimum y test_infeasible_dominated_and_unknown_alternatives_are_not_highlighted.
+9 Uso: destacar una jornada completa con explicación; nunca aplicarla automáticamente.
+10 Límites: alternativa destacada depende de metas, supuestos y conjunto explorado; no óptimo universal. Equilibrio es regla visible del escenario, no ponderación institucional ni optimización sobre todas las agendas posibles.
+
+22. Error de predicción
+1 Nombre: MAE, RMSE y sesgo.
+2 Expresión: ei=pi−yi; MAE=Σ|ei|/n; RMSE=√(Σei²/n); sesgo=Σei/n.
+3 Variables: pi predicción original emitida con información≤t; yi desenlace comparable observado después; n pares válidos.
+4 Unidades: minutos para espera/inicio; personas para pacientes por delante, evaluados separadamente.
+5 Condiciones: walk-forward, sin desenlaces futuros en entrenamiento; misma definición del objetivo y captura; exclusión explícita de censurados.
+6 Ejemplo: predicciones[10,20], resultados[12,16] →errores[−2,4]; MAE3; RMSE√10≈3,1623; sesgo+1.
+7 Código: Q/PredictionEvaluationMetrics::summarize; TemporalQueueEvaluator::evaluate/replay/calendarAt.
+8 Prueba: U/PredictionEvaluationTest::test_hand_calculated_error_signs_denominators_and_coverage y test_future_outcomes_and_future_training_rows_cannot_change_a_prediction.
+9 Uso: medir calidad orientativa por horizonte, recurso y condición, sin persistencia real.
+10 Límites: sólo archivos sintéticos o retrospectiva reconstruible; MAE pequeño sin n/horizonte/abstención no acredita calidad clínica. El inicio se convierte a minutos absolutos sólo para restar instantes compatibles.
+
+23. Cobertura y anchura
+1 Nombre: cobertura empírica de rangos y anchura media.
+2 Expresión: cobertura=100Σ1(li≤yi≤ui)/n_rangos; anchura=Σ(ui−li)/n_rangos.
+3 Variables: límites l,u emitidos originalmente; desenlace y; n_rangos con límites y desenlace válidos.
+4 Unidades: cobertura %, anchura minutos.
+5 Condiciones: rangos finitos ordenados y publicables al paciente; no mezclar posición con minutos. Se informa población evaluable.
+6 Ejemplo: rangos[8,14] con y12 y[18,22] con y16 →1/2=50%; anchuras6y4 →5min.
+7 Código: Q/PredictionEvaluationMetrics::summarize; QueueEstimatePresenter::patient retira rangos nominales/degenerados.
+8 Prueba: U/PredictionEvaluationTest::test_hand_calculated_error_signs_denominators_and_coverage; U/DynamicQueueProjectionTest::test_threshold_configuration_and_patient_presenter_never_publish_nominal_points_as_ranges.
+9 Uso: evaluar simultáneamente amplitud y frecuencia de acierto.
+10 Límites: 100% con rangos enormes puede ser inútil. Cuantiles empíricos sin evaluación prospectiva no aseguran cobertura nominal.
+
+24. Abstención y censura
+1 Nombre: tasa de abstención sobre todos los elegibles.
+2 Expresión: abstención=100 N_no_emitida/N_elegibles; sin_desenlace se cuenta separadamente, no se convierte en error0.
+3 Variables: elegible paciente admitido aún sin inicio en una captura; emisión es la proyección publicable primaria.
+4 Unidades: porcentaje y cantidades.
+5 Condiciones: contabilizar también elegibles sin desenlace y razones de retiro; estratos no se mezclan para fabricar tamaño.
+6 Ejemplo:4elegibles,1noemitida →25%; si otro no tiene desenlace, n_error puede ser2 y denominador abstención sigue4.
+7 Código: Q/PredictionEvaluationMetrics::summarize; TemporalQueueEvaluator::evaluate.
+8 Prueba: U/PredictionEvaluationTest::test_hand_calculated_error_signs_denominators_and_coverage y test_no_observations_remain_unknown_not_zero.
+9 Uso: reconocer muestras escasas, cola residual insuficiente, calendario no acreditado e inconsistencias.
+10 Límites: cero elegibles produce tasa null; casos fuera del ámbito temporal/calidad tienen informe separado, no se esconden como predicciones exitosas.
+
+25. Mejora y diferencias pareadas
+1 Nombre: reducción porcentual y variación de cobertura.
+2 Expresión: reducciónW=100(WA−WB)/WA; reducciónO=100(OA−OB)/OA; ΔC=CB−CA; ΔX=XB−XA.
+3 Variables: A original, B propuesta, mismo escenario y demanda; C atenciones, O sobretiempo.
+4 Unidades: porcentaje; ΔC personas; ΔW/ΔO minutos.
+5 Condiciones: denominador>0; si cero, porcentaje null y delta absoluto. La comparación de espera común usa sólo identidades atendidas en ambas dentro de cada réplica.
+6 Ejemplo: WA30,WB21 →30%; OA0,OB5 →porcentaje no aplicable, ΔO+5min; CA10,CB6 →ΔC−4.
+7 Código: Q/PlanningDecisionService::changes; ScheduleRecommendationService::recommend (cohorte_comun).
+8 Prueba: U/PlanningDecisionTest::test_improvement_uses_absolute_changes_when_baseline_is_zero_and_reports_lost_coverage; U/QueueEngineTest::test_recommendations_return_complete_agendas_paired_deltas_and_explicit_synthetic_source.
+9 Uso: explicar beneficio y costo de cobertura sin porcentajes infinitos.
+10 Límites: medias generales pueden tener cohortes distintas; la comparación común excluye diferidos, que deben mostrarse aparte. Una mejora sintética no es efecto real demostrado.
+
+26. Incertidumbre Monte Carlo
+1 Nombre: intervalo de la media de diferencias entre réplicas.
+2 Expresión: dr=XB,r−XA,r; IC≈d̄±t_(R−1,0,975) sd(d)/√R.
+3 Variables: R réplicas pareadas independientes entre sí; sd desviación muestral de diferencias.
+4 Unidades: las del indicador comparado.
+5 Condiciones: R>1; mismo vector latente por paciente/componente en A/B. Para espera común se calcula primero media de diferencias por réplica, luego media entre réplicas.
+6 Ejemplo manual: dr=[−2,−4,−6], d̄=−4,s=2,R3; t2=4,303 →semiancho4,969; IC≈[−8,969;0,969].
+7 Código: Q/ScheduleRecommendationService::recommend, critical. Tabla conservadora por bandas de grados de libertad, aproximada, no cálculo exacto de cuantil t. Forma estadística [S6].
+8 Prueba: U/QueueEngineTest::test_recommendations_return_complete_agendas_paired_deltas_and_explicit_synthetic_source.
+9 Uso: cuantificar error de simulación de una media pareada.
+10 Límites: no intervalo individual ni incertidumbre estructural/de parámetros; réplicas pequeñas, asimetría extrema y reglas de selección limitan interpretación. No prueba significación clínica ni corrige selección de la alternativa.
+
+Flujo completo y privacidad
+PostgreSQL conserva H/A/B/F, estados y autorización. Repositorios leen por ámbito autorizado. DynamicQueueService abre REPEATABLE READ READ ONLY, toma transaction_timestamp, agrupa médicos/especialidades y sus historias; verifica V19 por definición mediante QueueSchemaReadiness. DynamicQueueProjector y ConditionalServiceEstimator son puros. QueueEstimatePresenter entrega lista permitida por rol: paciente sólo su cita; Administración agrega sin identidades de pacientes; Secretaría y Médico con su ámbito. Blade presenta tiempos observados y proyecciones separadas. JavaScript comparte coordinador de sondeo de8s con reloj monotónico y no recalcula simulaciones en cada consulta.
+ColaMetricaService conserva la fachada administrativa y captura independiente de sólo lectura; QueueAnalysisService deriva estadísticas y plan. ScheduleRecommendationService usa DES y la misma demanda/aleatoriedad por identidad. PlanningProposalReview verifica citas/restricciones/huella sin aplicar cambios. No hay almacenamiento nuevo de predicciones ni márgenes protegidos.
+
+Evaluación temporal reproducible
+Desde frontend_clinica: php scripts/queue-experiments.php > RUTA_PRIVADA/campana-sintetica.json
+Cada captura revela sólo eventos conocidos; historia exige F y known_at≤captura y ventana90d; calendario elige versión conocida. Cancelación/reprogramación/inasistencia requieren fecha de transición explícita. Las filas actuales sin historial de vigencias/transiciones no bastan para reconstruir el pasado. Después de emitir se consulta B como desenlace; se separan censura, abstenciones, errores de inicio/espera/posición y fuente interna nominal frente a resultado publicable. Cortes de horizonte configurables[15,30,60] son estratos retrospectivos, no garantías. Horas futuras de desenlace no entrenan el modelo de su propia captura.
+
+Fuentes primarias verificadas el28-11-2026 (sin citas textuales extensas)
+[S1] Cathy Wu, MIT, 1.041/1.200, Queuing models, Spring2026, material docente de la autora. https://web.mit.edu/1.041/www/lectures/L8-queuing-models-2026sp.pdf . Respalda condiciones y modelos M/M/1/M/M/c y la interpretación de cola común; los cálculos numéricos anteriores son propios.
+[S2] John D.C.Little (1961), A Proof for the Queuing Formula: L=λW, Operations Research9(3),383–387. DOI10.1287/opre.9.3.383. https://pubsonline.informs.org/doi/10.1287/opre.9.3.383 . Se verificó ficha y resumen del editor, no se afirma lectura íntegra de acceso restringido.
+[S3] J.F.C.Kingman (1961), The single server queue in heavy traffic, Mathematical Proceedings of the Cambridge Philosophical Society57(4),902–904, DOI10.1017/S0305004100036094. https://www.cambridge.org/core/journals/mathematical-proceedings-of-the-cambridge-philosophical-society/article/abs/single-server-queue-in-heavy-traffic/81C55BC00A68FE6D5385638AA0B0AF37 . Ficha del editor verificada; resultado asintótico, no exactitud universal de la aproximación en agendas. Complemento del autor: On Queues in Heavy Traffic (1962), JRSSB24(2),383–392, DOI10.1111/j.2517-6161.1962.tb00465.x, resumen editorial https://rss.onlinelibrary.wiley.com/doi/pdf/10.1111/j.2517-6161.1962.tb00465.x .
+[S4] Rob J.Hyndman y Yanan Fan (1996), Sample quantiles in statistical packages, The American Statistician50(4),361–365, DOI10.1080/00031305.1996.10473566. Página de autor y erratas: https://robjhyndman.com/publications/quantiles/ . Distingue definiciones; no atribuirles recomendación de tipo7.
+[S5] D.V.Lindley (1952), The theory of queues with a single server, Mathematical Proceedings of the Cambridge Philosophical Society48(2),277–289, DOI10.1017/S0305004100027638. Ficha/extracto editorial: https://www.cambridge.org/core/journals/mathematical-proceedings-of-the-cambridge-philosophical-society/article/abs/theory-of-queues-with-a-single-server/53E80E039A02BCCC909E5C1D3BBC1AD1 . La adaptación al calendario y a H de este sistema es una decisión de implementación, no una afirmación textual del artículo.
+[S6] NIST Dataplot, Confidence Limits (Mean), documentación oficial del procedimiento: https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/conflimi.htm . Se usa la forma del IC de una media, aplicada a diferencias de réplicas, con límites declarados.
+
+Conclusión operativa para la defensa
+La evidencia permite demostrar registros coherentes, modelos puros, comparación reproducible y abstenciones honestas. No acredita calibración prospectiva, protección persistente de recuperación ni despliegue deV19habitual. Esas decisiones requieren datos, estructura/aprobación y un despliegue posterior separado.

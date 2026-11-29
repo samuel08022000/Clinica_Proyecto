@@ -1,0 +1,27 @@
+
+.queue-track { margin-block:1rem; padding:1.25rem; border:1px solid var(--border,#dce3e8); border-radius:.5rem; background:var(--panel-bg,#fff); color:inherit; font-family:inherit; min-width:0; }
+.queue-track__heading { display:flex; align-items:baseline; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:.75rem; }
+.queue-track h2 { font-size:1rem; font-weight:600; margin:0; }
+.queue-track h3 { font-size:1rem; font-weight:600; margin:.75rem 0; }
+.queue-track p { margin:.5rem 0; line-height:1.5; }
+.queue-track__freshness,.queue-track__note,.queue-track small { color:var(--muted,#526176); font-size:.8125rem; }
+.queue-track__notice { padding:.75rem; border-inline-start:3px solid currentColor; }
+.queue-track[data-queue-stale="true"] .queue-track__freshness { font-weight:600; }
+.queue-track__metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin:1rem 0; }
+.queue-track__metrics dt { font-size:.8125rem; color:var(--muted,#526176); }
+.queue-track__metrics dd { margin:.25rem 0 0; font-weight:600; font-variant-numeric:tabular-nums; }
+.queue-track__doctor + .queue-track__doctor { margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--border,#dce3e8); }
+.queue-track__table { max-width:100%; overflow-x:auto; }
+.queue-track table { border-collapse:collapse; width:100%; min-width:55rem; font-size:.875rem; font-variant-numeric:tabular-nums; }
+.queue-track th,.queue-track td { padding:.75rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--border,#dce3e8); }
+.queue-track thead th { font-size:.8125rem; font-weight:500; color:var(--muted,#526176); }
+.queue-track td small { display:block; }
+.queue-session-expired { padding:1rem; margin:1rem; border:1px solid currentColor; }
+@media(max-width:900px) { .queue-track__metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .queue-track { padding:1rem; } .queue-track__metrics { grid-template-columns:minmax(0,1fr); } }
+
+.queue-track__filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin-block:1rem; }
+.queue-track__filters label { display:grid; gap:.25rem; font-size:.875rem; }
+.queue-track__filters select,.queue-track__filters button { min-height:2.75rem; padding:.5rem .75rem; border:1px solid var(--border,#dce3e8); border-radius:.375rem; background:#fff; color:inherit; font:inherit; }
+.queue-track__filters button { cursor:pointer; font-weight:600; }
+@media(max-width:480px) { .queue-track__filters {display:grid;} .queue-track__filters select {max-width:100%;} }

@@ -34,12 +34,7 @@ final class MedicoMigrationTest extends TestCase
         }
         $this->fixturePassword = bin2hex(random_bytes(18));
         $this->withoutVite();
-        $this->owner = new PDO(
-            'pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests',
-            'clinica_owner',
-            getenv('CLINICAL_OWNER_PASSWORD'),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-        );
+        $this->owner = $this->clinicalTestOwner();
     }
 
     protected function tearDown(): void
@@ -119,6 +114,7 @@ final class MedicoMigrationTest extends TestCase
         $this->login($fixture['admin']);
         $queues = $dashboard->snapshot($filters)['queues'];
         $this->assertArrayNotHasKey($doctorCode, $queues['espera_actual']['por_medico']);
+        // checkedIn moves this synthetic appointment to today; positive subsecond service remains valid.
         $this->assertSame(1, $queues['resumen_global']['observado']['muestra_consulta']);
         $this->assertSame(1, (int) $this->scalar("SELECT count(*) FROM bitacora WHERE nombre_tabla='citas' AND clave_registro=? AND cod_usu=? AND datos_nuevos->>'estado'='Atendida'", [$waiting['codCit'], $fixture['doctorA']['codUsu']]));
         $this->assertSame(1, (int) $this->scalar("SELECT count(*) FROM bitacora WHERE nombre_tabla='citas' AND clave_registro=? AND cod_usu=? AND datos_anteriores->>'hora_inicio_atencion' IS NULL AND datos_nuevos->>'hora_inicio_atencion' IS NOT NULL", [$waiting['codCit'], $fixture['doctorA']['codUsu']]));
@@ -402,6 +398,44 @@ final class MedicoMigrationTest extends TestCase
     }
 
     #[Test]
+    public function notices_count_all_pending_referrals_and_preserve_them_after_a_failed_reservation(): void
+    {
+        $fixture = $this->medicalFixture();
+        $origin = $this->attended($fixture);
+        $reception = app(ReceptionService::class);
+        $this->login($fixture['secretary']['codUsu']);
+        $before = $reception->request('GET', 'derivaciones/avisos')['pendingIds'];
+
+        $this->login($fixture['doctorA']['codUsu']);
+        $codes = [];
+        for ($index = 1; $index <= 5; $index++) {
+            $codes[] = app(MedicoDerivacionService::class)->create($origin['codCit'], [
+                'codEspDestino' => $fixture['specialtyB']['codEsp'], 'codMedDestino' => $fixture['doctorB']['codMed'],
+                'motivo' => 'Interconsulta '.$index,
+            ])['codDer'];
+        }
+
+        $this->login($fixture['secretary']['codUsu']);
+        $pending = $reception->request('GET', 'derivaciones/avisos');
+        $this->assertCount(count($before) + 5, $pending['pendingIds']);
+        $this->assertSame(array_reverse(array_slice($codes, -3)), array_column($pending['derivaciones'], 'codDer'));
+        $this->assertSame('Pendiente', $reception->request('GET', 'derivaciones/'.$codes[4])['estado']);
+        $this->assertSame($pending, $reception->request('GET', 'derivaciones/avisos'));
+
+        $wrongSpecialty = $reception->request('GET', 'disponibilidad', [
+            'codEsp' => $fixture['specialtyA']['codEsp'], 'codMed' => $fixture['doctorA']['codMed'],
+            'fecha' => $this->date(1), 'codPac' => $fixture['patient'],
+        ]);
+        $this->assertNotEmpty($wrongSpecialty);
+        $this->expectDomain(409, fn () => $reception->request('POST', 'citas', [
+            'codSlot' => $wrongSpecialty[0]['codSlot'], 'codDer' => $codes[4],
+        ]));
+        $this->assertSame($pending, $reception->request('GET', 'derivaciones/avisos'));
+        $this->assertNull($this->scalar('SELECT cod_cit_hija FROM derivaciones WHERE cod_der=?', [$codes[4]]));
+        $this->assertSame(0, (int) $this->scalar('SELECT count(*) FROM citas WHERE cod_cit_padre=?', [$origin['codCit']]));
+    }
+
+    #[Test]
     public function one_referral_cannot_create_two_children_under_real_concurrency(): void
     {
         $fixture = $this->medicalFixture();
@@ -410,17 +444,32 @@ final class MedicoMigrationTest extends TestCase
         $referral = app(MedicoDerivacionService::class)->create($origin['codCit'], [
             'codEspDestino' => $fixture['specialtyB']['codEsp'], 'codMedDestino' => $fixture['doctorB']['codMed'], 'motivo' => 'Reserva concurrente',
         ]);
+        $this->login($fixture['admin']);
+        $secondSecretary = app(AdministrationService::class)->request('POST', 'personal/secretarias', [
+            'nombreCompleto' => 'Segunda Secretaría de prueba', 'email' => $this->email('secretary'),
+            'password' => $this->fixturePassword, 'ci' => 'SEC-'.bin2hex(random_bytes(5)), 'telefono' => '70000000',
+        ]);
         $this->login($fixture['secretary']['codUsu']);
-        $slots = app(ReceptionService::class)->request('GET', 'disponibilidad', [
+        $reception = app(ReceptionService::class);
+        $firstSession = $reception->request('GET', 'derivaciones/avisos');
+        $this->assertContains($referral['codDer'], $firstSession['pendingIds']);
+        $this->login($secondSecretary['codUsu']);
+        $this->assertSame($firstSession, $reception->request('GET', 'derivaciones/avisos'));
+
+        $slots = $reception->request('GET', 'disponibilidad', [
             'codEsp' => $fixture['specialtyB']['codEsp'], 'codMed' => $fixture['doctorB']['codMed'], 'fecha' => $this->date(1), 'codPac' => $fixture['patient'],
         ]);
         $this->assertGreaterThanOrEqual(2, count($slots));
         $results = $this->concurrent([
             ['operation' => 'reserve', 'actor' => $fixture['secretary']['codUsu'], 'data' => ['codSlot' => $slots[0]['codSlot'], 'codDer' => $referral['codDer']]],
-            ['operation' => 'reserve', 'actor' => $fixture['secretary']['codUsu'], 'data' => ['codSlot' => $slots[1]['codSlot'], 'codDer' => $referral['codDer']]],
+            ['operation' => 'reserve', 'actor' => $secondSecretary['codUsu'], 'data' => ['codSlot' => $slots[1]['codSlot'], 'codDer' => $referral['codDer']]],
         ]);
         $this->assertCount(1, array_filter($results, fn (array $result): bool => $result['ok']));
-        $this->assertSame(1, (int) $this->scalar('SELECT count(*) FROM citas c JOIN derivaciones d ON d.cod_cit_hija=c.cod_cit WHERE d.cod_der=?', [$referral['codDer']]));
+        $this->assertSame([409], array_values(array_column(array_filter($results, fn (array $result): bool => ! $result['ok']), 'status')));
+        $this->assertSame(1, (int) $this->scalar('SELECT count(*) FROM citas WHERE cod_cit_padre=?', [$origin['codCit']]));
+        $this->assertNotContains($referral['codDer'], $reception->request('GET', 'derivaciones/avisos')['pendingIds']);
+        $this->login($fixture['secretary']['codUsu']);
+        $this->assertNotContains($referral['codDer'], $reception->request('GET', 'derivaciones/avisos')['pendingIds']);
     }
 
     #[Test]
@@ -436,7 +485,7 @@ final class MedicoMigrationTest extends TestCase
         $this->assertFalse($db->scalar("SELECT has_table_privilege(current_user,'configuracion_seguridad','SELECT')"));
         $this->assertFalse($db->scalar('SELECT rolsuper FROM pg_roles WHERE rolname=current_user'));
         $this->assertNull($db->scalar('SELECT actor_actual()'));
-        $this->assertSame(21, (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
+        $this->assertSame(23, (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
         $this->assertSame(2, (int) $db->scalar("SELECT count(*) FROM pg_views WHERE schemaname='public'"));
         $this->assertSame(44, (int) $db->scalar("SELECT count(*) FROM pg_proc p WHERE pronamespace='public'::regnamespace AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')"));
     }

@@ -95,8 +95,8 @@ class AdministracionDashboardTest extends TestCase
         $service->shouldReceive('snapshot')->twice()->with(['medico' => 'MED123'])->andReturn($data);
         $this->app->instance(DashboardService::class, $service);
         $response = $this->admin()->get('/administracion/inicio?medico=MED123')->assertOk()
-            ->assertSee('125,0 %')->assertSee('Sin capacidad programada')->assertDontSee('Sala de espera actual')
-            ->assertSee('Evolución de la espera observada')->assertSee('23,5 min')->assertSee('Congestión por especialidad');
+            ->assertDontSee('125,0 %')->assertDontSee('ρ')->assertDontSee('Sala de espera actual')
+            ->assertSee('Evolución de la espera observada')->assertSee('23,5 min')->assertSee('Organización de la atención');
 
         ClinicalVisualSnapshots::save('dashboard-queues', $response->getContent());
 
@@ -130,7 +130,7 @@ class AdministracionDashboardTest extends TestCase
         $this->app->instance(DashboardService::class, $service);
 
         $this->admin()->get('/administracion/inicio?periodo=mes')->assertOk()
-            ->assertSee('Sin resultados para los filtros seleccionados.')
+            ->assertSee('Sin registros válidos de inicio de atención en el período.')
             ->assertSee('Pacientes atendidos por día');
         $empty = $this->admin()->get('/administracion/inicio?vista=hoy&periodo=mes')->assertOk()
             ->assertSee('Sin pacientes en espera');

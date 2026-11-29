@@ -38,8 +38,7 @@ final class AuthenticationMigrationTest extends TestCase
             'clinic.features.google_oauth' => true]);
         Mail::fake();
         $this->withoutVite();
-        $this->owner = new PDO('pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests',
-            'clinica_owner', getenv('CLINICAL_OWNER_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $this->owner = $this->clinicalTestOwner();
     }
 
     #[Test]
@@ -443,7 +442,7 @@ final class AuthenticationMigrationTest extends TestCase
         $user = $this->user('ROL001');
         $this->post('/login', ['email' => $user['email'], 'password' => $user['password']])->assertRedirect('/paciente/inicio');
         Http::assertNothingSent();
-        $this->assertSame(21, (int) $this->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
+        $this->assertSame(23, (int) $this->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'"));
         $this->assertSame(2, (int) $this->scalar("SELECT count(*) FROM pg_views WHERE schemaname='public'"));
         $this->assertSame(3, (int) $this->scalar('SELECT count(*) FROM flyway_schema_history WHERE success'));
     }

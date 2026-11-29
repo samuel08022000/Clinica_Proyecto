@@ -27,8 +27,7 @@ class BitacoraQueryTest extends TestCase
         $this->db = DB::connection('clinical');
         $this->assertSame('clinica_laravel_phase1_tests', $this->db->scalar('SELECT current_database()'));
         $this->runtime = $this->db->getPdo();
-        $this->db->setPdo(new PDO('pgsql:host=127.0.0.1;port=35443;dbname=clinica_laravel_phase1_tests',
-            'clinica_owner', getenv('CLINICAL_OWNER_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]));
+        $this->db->setPdo($this->clinicalTestOwner());
         $this->db->beginTransaction();
     }
 

@@ -23,6 +23,15 @@ final class ClinicalMaintenanceService
         ]);
     }
 
+    public function expirePrioritySlots(): int
+    {
+        return $this->run(function ($db): int {
+            $installed = $db->scalar("SELECT has_function_privilege(to_regprocedure('cupos.expirar_vencidas()'),'EXECUTE')");
+
+            return $installed ? (int) $db->scalar('SELECT cupos.expirar_vencidas()') : 0;
+        });
+    }
+
     private function run(callable $operation): mixed
     {
         $db = $this->database->connection('clinical');

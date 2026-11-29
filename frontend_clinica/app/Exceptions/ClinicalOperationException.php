@@ -24,6 +24,14 @@ class ClinicalOperationException extends RuntimeException implements ShouldntRep
 
     public function render(Request $request): Response
     {
+        if ($request->routeIs('*.cupos.notices') || ($request->routeIs('*.cupos.*')
+            && $request->prefers(['application/json', 'text/html']) !== 'text/html')) {
+            return ReceptionResponses::privateResponse(response()->json([
+                'message' => $this->getMessage(),
+                'code' => $this->errorCode,
+            ], $this->status));
+        }
+
         if ($request->is('paciente/*')) {
             return PatientResponses::renderFailure($request, $this);
         }

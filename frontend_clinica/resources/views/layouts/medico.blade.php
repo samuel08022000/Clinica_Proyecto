@@ -11,6 +11,9 @@
                 <form method="POST" action="{{ route('logout') }}">@csrf<x-admin.button variant="text"><x-admin.icon name="logout" />Salir</x-admin.button></form>
             </div>
         </x-slot:mobileHeader>
+        @if(app(\App\Services\Clinical\CupoService::class)->disponible(request()))
+            <x-slot:headerActions>@include('cupos.bell', ['area' => 'medico'])</x-slot:headerActions>
+        @endif
         <x-slot:breadcrumb>@yield('breadcrumb', 'Inicio')</x-slot:breadcrumb>
         @yield('medico_content')
     </x-workspace>

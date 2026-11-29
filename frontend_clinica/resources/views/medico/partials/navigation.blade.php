@@ -7,4 +7,7 @@
     ] as [$destination, $label, $icon, $active])
         <a href="{{ route($destination) }}" @if($active) aria-current="{{ request()->routeIs($destination) ? 'page' : 'location' }}" @endif><x-admin.icon :name="$icon" />{{ $label }}</a>
     @endforeach
+    @if(empty($mobile) && app(\App\Services\Clinical\CupoService::class)->disponible(request()))
+        <a href="{{ route('medico.cupos.index') }}" @if(request()->routeIs('medico.cupos.*')) aria-current="page" @endif><x-admin.icon name="bell" />Cupos prioritarios</a>
+    @endif
 </nav>
