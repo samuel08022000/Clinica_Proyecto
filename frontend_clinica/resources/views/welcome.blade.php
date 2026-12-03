@@ -32,10 +32,7 @@
             <div class="portal-column">
                 <header class="site-header" data-site-header>
                     <a class="brand" href="{{ route('home') }}" aria-label="{{ $clinic['identity']['name'] }}, inicio">
-                        <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true">
-                            <path d="M20 5v30M5 20h30" />
-                            <path d="M11 11h18v18H11z" />
-                        </svg>
+                        <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
                         <span>{{ $clinic['identity']['short_name'] }}</span>
                     </a>
 
@@ -49,6 +46,7 @@
                         <a href="#especialidades">Especialidades</a>
                         <a href="#servicios">Servicios</a>
                         <a href="#contacto">Contacto</a>
+                        <x-theme-toggle compact />
                         <a class="site-nav__action" href="{{ route('login') }}">Iniciar sesión</a>
                     </nav>
                 </header>
@@ -238,7 +236,7 @@
         </div>
         <div class="site-footer__content">
             <a class="brand brand--footer" href="{{ route('home') }}">
-                <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
+                <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
                 <span>{{ $clinic['identity']['short_name'] }}</span>
             </a>
             <nav aria-label="Navegación del pie">

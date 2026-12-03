@@ -16,6 +16,7 @@
         @case('bell') <path d="M18 8a6 6 0 0 0-12 0c0 6-3 8-3 9h18c0-1-3-3-3-9ZM10 20a2 2 0 0 0 4 0"/> @break
         @case('person') <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/> @break
         @case('clock') <circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/> @break
+        @case('emergency') <path d="M12 2 2 20h20L12 2Zm0 7v5m0 3h.01"/> @break
         @default <path d="M5 12h14m-6-6 6 6-6 6"/>
     @endswitch
 </svg>

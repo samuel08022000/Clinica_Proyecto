@@ -5,10 +5,13 @@
 
 @section('content')
     <main id="contenido-principal" class="compact-auth-shell">
-        <a class="brand" href="{{ route('home') }}" aria-label="Volver al inicio">
-            <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
-            <span>{{ config('clinic.identity.short_name') }}</span>
-        </a>
+        <div class="compact-auth-header">
+            <a class="brand" href="{{ route('home') }}" aria-label="Volver al inicio">
+                <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
+                <span>{{ config('clinic.identity.short_name') }}</span>
+            </a>
+            <x-theme-toggle />
+        </div>
 
         <section class="compact-auth-card" aria-labelledby="recovery-title">
             <a class="back-link" href="{{ route('login') }}">Volver al acceso</a>

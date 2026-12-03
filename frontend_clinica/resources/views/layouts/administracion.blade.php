@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title')
-    @yield('admin_title', 'Administración') | Proyecto Clínica
+    @yield('admin_title', 'Administración') | {{ config('clinic.identity.name') }}
 @endsection
 @section('body_class', 'admin-page')
 @section('content')

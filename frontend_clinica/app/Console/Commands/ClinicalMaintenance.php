@@ -8,7 +8,7 @@ use Throwable;
 
 final class ClinicalMaintenance extends Command
 {
-    protected $signature = 'clinical:maintenance {task : slots, reception o cupos}';
+    protected $signature = 'clinical:maintenance {task : slots o reception}';
 
     protected $description = 'Ejecuta un trabajo clínico idempotente de PostgreSQL';
 
@@ -18,7 +18,6 @@ final class ClinicalMaintenance extends Command
             $result = match ($this->argument('task')) {
                 'slots' => ['slots_procesados' => $maintenance->generateSlots()],
                 'reception' => $maintenance->closeReception(),
-                'cupos' => ['autorizaciones_expiradas' => $maintenance->expirePrioritySlots()],
                 default => null,
             };
             if ($result === null) {

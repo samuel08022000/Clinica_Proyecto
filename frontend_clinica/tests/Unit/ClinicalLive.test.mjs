@@ -14,7 +14,7 @@ const bundle = await build({
     },
 });
 const source = bundle[0].output.find((entry) => entry.type === 'chunk').code;
-function setup({ notices = false, cupos = false, queue = false, onFetch } = {}) {
+function setup({ notices = false, queue = false, onFetch } = {}) {
     const live = { innerHTML: 'Confirmada', contains: () => false };
     const queueNode = { dataset: { queueKey: 'CIT1', queueEndpoint: '/paciente/seguimiento' }, counter: 15 };
     if (queue) {
@@ -39,17 +39,6 @@ function setup({ notices = false, cupos = false, queue = false, onFetch } = {}) 
         append(...children) { this.children.push(...children); },
         replaceChildren(...children) { this.children = children; },
     });
-    const cupoCounter = element();
-    const cupoToast = element();
-    const cupoList = element();
-    const cupoStatus = element();
-    const cupoSignIn = element();
-    const cupoHeader = {
-        dataset: { cuposNotices: '/secretaria/cupos/avisos', cuposList: '/secretaria/cupos', cuposLabel: 'Decisiones de cupos' },
-        querySelector: (selector) => ({ details: bell, summary: element(), '[data-cupos-count]': cupoCounter,
-            '[data-cupos-items]': cupoList, '[data-cupos-status]': cupoStatus, '[data-cupos-toast]': cupoToast,
-            '[data-cupos-sign-in]': cupoSignIn })[selector],
-    };
     let dirty = false;
     let refresh;
     let requests = 0;
@@ -58,7 +47,6 @@ function setup({ notices = false, cupos = false, queue = false, onFetch } = {}) 
         if (selector === '[data-clinical-live-content]') return live;
         if (selector === '[data-clinical-live-status]') return status;
         if (selector === '[data-referral-notices]') return notices ? header : null;
-        if (selector === '[data-cupos-notices]') return cupos ? cupoHeader : null;
         return dirty ? {} : null;
     }, querySelectorAll: (selector) => selector === '[data-referral-body]' ? [referralBody] : [],
     createElement: element, addEventListener(type, listener) { events[type] = listener; } };
@@ -88,8 +76,8 @@ function setup({ notices = false, cupos = false, queue = false, onFetch } = {}) 
         },
     };
     vm.runInNewContext(source, context);
-    return { live, status, events, windowEvents, refresh, counter, toast, referralBody, cupoCounter, cupoToast, cupoList,
-        cupoStatus, cupoSignIn, queueNode, setHidden(value) { document.hidden = value; }, setDirty(value) { dirty = value; }, requests: () => requests };
+    return { live, status, events, windowEvents, refresh, counter, toast, referralBody, queueNode,
+        setHidden(value) { document.hidden = value; }, setDirty(value) { dirty = value; }, requests: () => requests };
 }
 
 test('el panel abierto actualiza el estado y la notificación al consultar el servidor', async () => {
@@ -151,66 +139,29 @@ test('una consulta lenta impide solapamientos y el aviso detecta una quinta deri
     assert.equal(toast.textContent, '');
 });
 
-test('un coordinador actualiza cupos y derivaciones sin solaparse y conserva el formulario con datos', async () => {
+test('el coordinador actualiza derivaciones al reanudar visibilidad y conserva el formulario con datos', async () => {
     let releaseReferral;
-    let state = 'Autorizada';
-    let rejected = false;
-    let offline = false;
-    let expired = false;
     const calls = [];
-    const s = setup({ notices: true, cupos: true, onFetch(url, ids) {
+    const s = setup({ notices: true, onFetch(url, ids) {
         calls.push(url);
-        if (url.includes('/derivaciones/')) {
-            const response = { ok: true, json: async () => ({ pendingIds: ids, html: '4 pendientes' }) };
-            if (calls.length === 1) return new Promise((resolve) => { releaseReferral = () => resolve(response); });
-            return response;
-        }
-        if (offline) throw new TypeError('offline');
-        if (expired) return { type: 'opaqueredirect', status: 0 };
-        const keys = Array.from({ length: 55 }, (_, index) => `SCP${index}:${index === 54 ? state : 'Autorizada'}`);
-        if (rejected) keys.push('SCP56:Rechazada');
-        return { ok: true, json: async () => ({ data: [{ tipo: 'Extraordinario', estado: 'Autorizada', cod_sol: 'SCP0' }], meta: { claves: keys, total: keys.length } }) };
+        const response = { ok: true, json: async () => ({ pendingIds: calls.length > 1 ? [...ids, 'DER5'] : ids, html: calls.length > 1 ? '5 pendientes' : '4 pendientes' }) };
+        if (calls.length === 1) return new Promise((resolve) => { releaseReferral = () => resolve(response); });
+        return response;
     } });
     s.setDirty(true);
     await s.refresh();
     assert.equal(calls.length, 1);
     releaseReferral();
     await new Promise(setImmediate);
-    assert.equal(s.cupoCounter.textContent, 55);
-    assert.equal(s.cupoToast.textContent, '');
+    assert.equal(s.counter.textContent, 4);
     s.setHidden(true);
     await s.refresh();
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
 
     s.setHidden(false);
-    offline = true;
     await s.events.visibilitychange();
     await new Promise(setImmediate);
-    assert.equal(s.cupoCounter.textContent, 55);
-    assert.match(s.cupoStatus.textContent, /últimos avisos/);
-    assert.equal(s.cupoList.children[0].children[1].href, '/secretaria/cupos/SCP0');
-
-    offline = false;
-    state = 'Expirada';
-    await s.windowEvents.online();
-    await new Promise(setImmediate);
-    assert.match(s.cupoToast.textContent, /un aviso nuevo/);
-    s.cupoToast.textContent = '';
-    await s.refresh();
-    assert.equal(s.cupoToast.textContent, '');
-    rejected = true;
-    await s.refresh();
-    assert.equal(s.cupoCounter.textContent, 56);
-    assert.match(s.cupoToast.textContent, /un aviso nuevo/);
-    s.cupoToast.textContent = '';
-    await s.refresh();
-    assert.equal(s.cupoToast.textContent, '');
+    assert.equal(s.counter.textContent, 5);
     assert.equal(s.live.innerHTML, 'Confirmada');
-    assert(calls.every((url) => url.startsWith('/secretaria/')));
-
-    expired = true;
-    await s.refresh();
-    assert.equal(s.cupoList.children.length, 0);
-    assert.equal(s.cupoCounter.hidden, true);
-    assert.equal(s.cupoSignIn.hidden, false);
+    assert(calls.every((url) => url.startsWith('/secretaria/derivaciones/')));
 });

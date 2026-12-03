@@ -2,7 +2,9 @@
 @section('reception_title', 'Nueva reserva presencial')
 @section('breadcrumb', 'Nueva reserva')
 @section('reception_content')
-    <x-admin.heading title="Nueva reserva presencial" description="Selecciona al paciente y encuentra un turno disponible." />
+    <x-admin.heading title="Nueva reserva presencial" description="Selecciona al paciente y encuentra un turno disponible.">
+        <x-admin.button variant="danger" :href="route('secretaria.emergencias.create', array_filter(['codPac' => $patient['codPac'] ?? null]))"><x-admin.icon name="emergency" />Registrar emergencia</x-admin.button>
+    </x-admin.heading>
     @if(!$patient)
         <form method="GET" class="a-filter" action="{{ route('secretaria.reservas.create') }}">
             <x-admin.field name="q" label="Buscar paciente por CI, nombre o correo" :value="$filters['q'] ?? ''" minlength="3" maxlength="100" help="Al menos tres letras o números. Hasta 20 coincidencias." />
@@ -49,9 +51,6 @@
                         @endforeach
                     @endif
                 </section>
-                @if($cuposAgenda ?? null)
-                    @include('cupos.reservation')
-                @endif
             @endif
         @endif
     @endif

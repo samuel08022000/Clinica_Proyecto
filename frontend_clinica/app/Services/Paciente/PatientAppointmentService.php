@@ -6,13 +6,20 @@ use App\Contracts\PatientAppointmentManager;
 use App\Exceptions\ClinicalOperationException;
 use App\Services\Clinical\ClinicalRoleGuard;
 use App\Services\Clinical\ClinicalTransaction;
+use App\Services\Reception\EmergenciaService;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 
 /** Operaciones transaccionales y de consulta de citas propias del paciente autenticado (ROL001). */
 final class PatientAppointmentService implements PatientAppointmentManager
 {
-    private const DETAIL_SQL = <<<'SQL'
+    private function detailSql(Connection $db): string
+    {
+        $emg = EmergenciaService::hasEmergencyColumns($db)
+            ? ', c.es_emergencia AS "esEmergencia"'
+            : ', false AS "esEmergencia"';
+
+        return <<<SQL
         SELECT c.cod_cit AS "codCit", c.cod_slot AS "codSlot", c.cod_pac AS "codPac",
                c.cod_med AS "codMed", um.nombre_completo AS "nombreMedico",
                c.cod_esp AS "codEsp", e.nombre_especialidad AS "nombreEspecialidad",
@@ -29,13 +36,14 @@ final class PatientAppointmentService implements PatientAppointmentManager
                (SELECT n.estado FROM notificaciones n WHERE n.cod_cit=c.cod_cit AND n.canal='Email' AND n.tipo_alerta='Confirmacion' ORDER BY n.cod_not DESC LIMIT 1) AS "correoEstado",
                (SELECT n.intentos FROM notificaciones n WHERE n.cod_cit=c.cod_cit AND n.canal='Email' AND n.tipo_alerta='Confirmacion' ORDER BY n.cod_not DESC LIMIT 1) AS "correoIntentos",
                (c.token_qr IS NOT NULL) AS "qrDisponible",
-               ((c.fecha + c.hora_fin) <= ahora_clinica()) AS "esVencida"
+               ((c.fecha + c.hora_fin) <= ahora_clinica()) AS "esVencida"{$emg}
         FROM citas c
         JOIN medicos m ON m.cod_med=c.cod_med
         JOIN usuarios um ON um.cod_usu=m.cod_usu
         JOIN especialidades e ON e.cod_esp=c.cod_esp
         WHERE c.cod_cit=? AND c.cod_pac=?
         SQL;
+    }
 
     public function __construct(
         private DatabaseManager $database,
@@ -61,7 +69,8 @@ final class PatientAppointmentService implements PatientAppointmentManager
                 throw new ClinicalOperationException(400, 'La fecha inicial no puede ser posterior a la final.', 'FECHA_INVALIDA');
             }
 
-            $sql = <<<'SQL'
+            $emgCol = EmergenciaService::hasEmergencyColumns($db) ? ', c.es_emergencia AS "esEmergencia"' : ', false AS "esEmergencia"';
+            $sql = <<<SQL
                 SELECT h.cod_cit AS "codCit", c.cod_slot AS "codSlot", h.cod_pac AS "codPac",
                        h.cod_med AS "codMed", h.nombre_medico AS "nombreMedico",
                        h.cod_esp AS "codEsp", h.nombre_especialidad AS "nombreEspecialidad",
@@ -76,7 +85,7 @@ final class PatientAppointmentService implements PatientAppointmentManager
                        c.cod_cit_padre AS "codCitPadre",
                        h.creado_en AS "creadoEn",
                        (c.token_qr IS NOT NULL) AS "qrDisponible",
-                       ((h.fecha + h.hora_fin) <= ahora_clinica()) AS "esVencida"
+                       ((h.fecha + h.hora_fin) <= ahora_clinica()) AS "esVencida"{$emgCol}
                 FROM v_historial_citas h
                 JOIN citas c ON c.cod_cit=h.cod_cit
                 WHERE h.cod_pac=?
@@ -261,7 +270,7 @@ final class PatientAppointmentService implements PatientAppointmentManager
 
     private function fetchOwnedDetail(Connection $db, array $patient, string $code): array
     {
-        $row = $db->selectOne(self::DETAIL_SQL, [$code, $patient['codPac']]);
+        $row = $db->selectOne($this->detailSql($db), [$code, $patient['codPac']]);
         if (! $row) {
             PatientSupport::missing('La cita solicitada no existe.');
         }

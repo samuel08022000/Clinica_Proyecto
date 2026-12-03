@@ -11,7 +11,6 @@ use App\Http\Controllers\Administracion\PacienteController;
 use App\Http\Controllers\Administracion\SancionController;
 use App\Http\Controllers\Administracion\SecretariaController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\CupoController;
 use App\Http\Controllers\Medico\AgendaController as MedicoAgendaController;
 use App\Http\Controllers\Medico\AnalisisController as MedicoAnalisisController;
 use App\Http\Controllers\Medico\CitaController as MedicoCitaController;
@@ -27,6 +26,7 @@ use App\Http\Controllers\QueueTrackingController;
 use App\Http\Controllers\Secretaria\CheckinController;
 use App\Http\Controllers\Secretaria\CitaController;
 use App\Http\Controllers\Secretaria\DerivacionController as SecretariaDerivacionController;
+use App\Http\Controllers\Secretaria\EmergenciaController;
 use App\Http\Controllers\Secretaria\HistorialController;
 use App\Http\Controllers\Secretaria\ReservaController;
 use App\Http\Middleware\AdministrativeResponses;
@@ -117,13 +117,6 @@ Route::prefix('medico')->name('medico.')
         Route::get('/citas/{cita}/analisis', [MedicoAnalisisController::class, 'index'])->whereAlphaNumeric('cita')->name('analisis.index');
         Route::post('/citas/{cita}/analisis', [MedicoAnalisisController::class, 'store'])->whereAlphaNumeric('cita')->name('analisis.store');
         Route::patch('/analisis/{analisis}', [MedicoAnalisisController::class, 'update'])->whereAlphaNumeric('analisis')->name('analisis.update');
-        Route::prefix('cupos')->name('cupos.')->controller(CupoController::class)->group(function (): void {
-            Route::get('/', 'index')->defaults('cupoRol', 'ROL003')->name('index');
-            Route::get('/avisos', 'index')->defaults('cupoRol', 'ROL003')->name('notices');
-            Route::get('/{solicitud}', 'index')->defaults('cupoRol', 'ROL003')->where('solicitud', 'SCP[0-9]+')->name('show');
-            Route::post('/{solicitud}/autorizar', 'authorizeRequest')->where('solicitud', 'SCP[0-9]+')->name('authorize');
-            Route::post('/{solicitud}/rechazar', 'reject')->where('solicitud', 'SCP[0-9]+')->name('reject');
-        });
     });
 
 Route::prefix('secretaria')->name('secretaria.')
@@ -136,6 +129,8 @@ Route::prefix('secretaria')->name('secretaria.')
         Route::get('/pacientes/{paciente}/historial', [HistorialController::class, 'show'])->whereAlphaNumeric('paciente')->name('historial.show');
         Route::get('/reservas/nueva', [ReservaController::class, 'create'])->name('reservas.create');
         Route::post('/reservas', [ReservaController::class, 'store'])->name('reservas.store');
+        Route::get('/emergencias/nueva', [EmergenciaController::class, 'create'])->name('emergencias.create');
+        Route::post('/emergencias', [EmergenciaController::class, 'store'])->name('emergencias.store');
         Route::get('/citas', [CitaController::class, 'index'])->name('citas.index');
         Route::get('/citas/{cita}', [CitaController::class, 'show'])->whereAlphaNumeric('cita')->name('citas.show');
         Route::get('/checkin', [CheckinController::class, 'index'])->name('checkin.index');
@@ -152,28 +147,12 @@ Route::prefix('secretaria')->name('secretaria.')
         Route::get('/derivaciones', [SecretariaDerivacionController::class, 'index'])->name('derivaciones.index');
         Route::get('/derivaciones/avisos', [SecretariaDerivacionController::class, 'notices'])->name('derivaciones.notices');
         Route::get('/derivaciones/{derivacion}', [SecretariaDerivacionController::class, 'show'])->whereAlphaNumeric('derivacion')->name('derivaciones.show');
-        Route::prefix('cupos')->name('cupos.')->controller(CupoController::class)->group(function (): void {
-            Route::get('/', 'index')->defaults('cupoRol', 'ROL002')->name('index');
-            Route::get('/avisos', 'index')->defaults('cupoRol', 'ROL002')->name('notices');
-            Route::get('/{solicitud}', 'index')->defaults('cupoRol', 'ROL002')->where('solicitud', 'SCP[0-9]+')->name('show');
-            Route::post('/', 'store')->name('store');
-            Route::post('/{solicitud}/cancelar', 'cancel')->where('solicitud', 'SCP[0-9]+')->name('cancel');
-            Route::post('/{solicitud}/confirmar', 'confirm')->where('solicitud', 'SCP[0-9]+')->name('confirm');
-        });
     });
 
 Route::prefix('administracion')->name('administracion.')
     ->middleware([AdministrativeResponses::class, 'rol:ROL004'])
     ->group(function (): void {
         Route::get('/inicio', DashboardController::class)->name('home');
-        Route::prefix('cupos')->name('cupos.')->controller(CupoController::class)->group(function (): void {
-            Route::get('/', 'index')->defaults('cupoRol', 'ROL004')->name('index');
-            Route::get('/{solicitud}', 'index')->defaults('cupoRol', 'ROL004')->where('solicitud', 'SCP[0-9]+')->name('show');
-            Route::get('/medicos/{medico}/configuracion', 'configuration')->whereAlphaNumeric('medico')->name('configuration');
-            Route::put('/medicos/{medico}/politica', 'policy')->whereAlphaNumeric('medico')->name('policy');
-            Route::post('/medicos/{medico}/vencimientos', 'expire')->whereAlphaNumeric('medico')->name('expire');
-            Route::put('/preventivos/{slot}', 'preventive')->whereAlphaNumeric('slot')->name('preventive');
-        });
         foreach (['medicos' => MedicoController::class,
             'secretarias' => SecretariaController::class,
             'especialidades' => EspecialidadController::class] as $resource => $controller) {

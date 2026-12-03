@@ -208,13 +208,20 @@ class ReceptionService
         return $this->appointment($code);
     }
 
-    private const HISTORY_SQL = 'SELECT h.cod_cit AS "codCit",h.cod_pac AS "codPac",up.nombre_completo AS "nombrePaciente",h.cod_med AS "codMed",h.nombre_medico AS "nombreMedico",h.cod_esp AS "codEsp",h.nombre_especialidad AS "nombreEspecialidad",h.fecha,h.hora_inicio AS "horaInicio",h.hora_fin AS "horaFin",h.estado,h.canal_reserva AS "canalReserva",c.motivo_cancelacion AS "motivoCancelacion",c.cancelado_por_usu AS "canceladoPorUsu",h.cancelado_en AS "canceladoEn",h.hora_llegada_checkin AS "horaLlegadaCheckin",c.checkin_por_usu AS "checkinPorUsu",h.fecha_atencion AS "fechaAtencion",c.hora_inicio_atencion AS "horaInicioAtencion",i.cod_inc AS "codIncInasistencia",i.fecha_registro AS "inasistenciaRegistradaEn",i.registrado_por_usu AS "inasistenciaPorUsu",i.motivo AS "motivoInasistencia" FROM v_historial_citas h JOIN citas c ON c.cod_cit=h.cod_cit JOIN pacientes p ON p.cod_pac=h.cod_pac JOIN usuarios up ON up.cod_usu=p.cod_usu LEFT JOIN incidencias_sanciones i ON i.cod_cit=h.cod_cit AND i.tipo_incidencia=\'INASISTENCIA_NO_SHOW\' AND i.secuencial=(SELECT max(i2.secuencial) FROM incidencias_sanciones i2 WHERE i2.cod_cit=h.cod_cit AND i2.tipo_incidencia=\'INASISTENCIA_NO_SHOW\') WHERE 1=1';
+    private function historySql(): string
+    {
+        $emg = EmergenciaService::hasEmergencyColumns($this->db())
+            ? ',c.es_emergencia AS "esEmergencia",c.motivo_emergencia AS "motivoEmergencia"'
+            : ',false AS "esEmergencia",NULL::text AS "motivoEmergencia"';
+
+        return 'SELECT h.cod_cit AS "codCit",h.cod_pac AS "codPac",up.nombre_completo AS "nombrePaciente",h.cod_med AS "codMed",h.nombre_medico AS "nombreMedico",h.cod_esp AS "codEsp",h.nombre_especialidad AS "nombreEspecialidad",h.fecha,h.hora_inicio AS "horaInicio",h.hora_fin AS "horaFin",h.estado,h.canal_reserva AS "canalReserva",c.motivo_cancelacion AS "motivoCancelacion",c.cancelado_por_usu AS "canceladoPorUsu",h.cancelado_en AS "canceladoEn",h.hora_llegada_checkin AS "horaLlegadaCheckin",c.checkin_por_usu AS "checkinPorUsu",h.fecha_atencion AS "fechaAtencion",c.hora_inicio_atencion AS "horaInicioAtencion",i.cod_inc AS "codIncInasistencia",i.fecha_registro AS "inasistenciaRegistradaEn",i.registrado_por_usu AS "inasistenciaPorUsu",i.motivo AS "motivoInasistencia"'.$emg.' FROM v_historial_citas h JOIN citas c ON c.cod_cit=h.cod_cit JOIN pacientes p ON p.cod_pac=h.cod_pac JOIN usuarios up ON up.cod_usu=p.cod_usu LEFT JOIN incidencias_sanciones i ON i.cod_cit=h.cod_cit AND i.tipo_incidencia=\'INASISTENCIA_NO_SHOW\' AND i.secuencial=(SELECT max(i2.secuencial) FROM incidencias_sanciones i2 WHERE i2.cod_cit=h.cod_cit AND i2.tipo_incidencia=\'INASISTENCIA_NO_SHOW\') WHERE 1=1';
+    }
 
     private function appointments(array $filters, bool $history): array
     {
         $page = (int) ($filters['page'] ?? 0);
         $size = (int) ($filters['size'] ?? 20);
-        $sql = self::HISTORY_SQL;
+        $sql = $this->historySql();
         $bindings = [];
         foreach (['codPac' => 'h.cod_pac', 'codMed' => 'h.cod_med'] as $key => $column) {
             if (filled($filters[$key] ?? null)) {
@@ -254,7 +261,10 @@ class ReceptionService
 
     private function appointment(string $code): array
     {
-        $row = $this->db()->selectOne('SELECT c.cod_cit AS "codCit",c.cod_slot AS "codSlot",c.cod_pac AS "codPac",up.nombre_completo AS "nombrePaciente",c.cod_med AS "codMed",um.nombre_completo AS "nombreMedico",c.cod_esp AS "codEsp",e.nombre_especialidad AS "nombreEspecialidad",c.fecha,c.hora_inicio AS "horaInicio",c.hora_fin AS "horaFin",c.estado,c.canal_reserva AS "canalReserva",c.cod_sec AS "codSec",c.hora_inicio_atencion AS "horaInicioAtencion",(c.token_qr IS NOT NULL) AS "qrDisponible" FROM citas c JOIN pacientes p ON p.cod_pac=c.cod_pac JOIN usuarios up ON up.cod_usu=p.cod_usu JOIN medicos m ON m.cod_med=c.cod_med JOIN usuarios um ON um.cod_usu=m.cod_usu JOIN especialidades e ON e.cod_esp=c.cod_esp WHERE c.cod_cit=?', [$code]);
+        $emg = EmergenciaService::hasEmergencyColumns($this->db())
+            ? ',c.es_emergencia AS "esEmergencia",c.motivo_emergencia AS "motivoEmergencia",c.motivo_reprogramacion AS "motivoReprogramacion"'
+            : ',false AS "esEmergencia",NULL::text AS "motivoEmergencia",c.motivo_reprogramacion AS "motivoReprogramacion"';
+        $row = $this->db()->selectOne('SELECT c.cod_cit AS "codCit",c.cod_slot AS "codSlot",c.cod_pac AS "codPac",up.nombre_completo AS "nombrePaciente",c.cod_med AS "codMed",um.nombre_completo AS "nombreMedico",c.cod_esp AS "codEsp",e.nombre_especialidad AS "nombreEspecialidad",c.fecha,c.hora_inicio AS "horaInicio",c.hora_fin AS "horaFin",c.estado,c.canal_reserva AS "canalReserva",c.cod_sec AS "codSec",c.hora_inicio_atencion AS "horaInicioAtencion",(c.token_qr IS NOT NULL) AS "qrDisponible"'.$emg.' FROM citas c JOIN pacientes p ON p.cod_pac=c.cod_pac JOIN usuarios up ON up.cod_usu=p.cod_usu JOIN medicos m ON m.cod_med=c.cod_med JOIN usuarios um ON um.cod_usu=m.cod_usu JOIN especialidades e ON e.cod_esp=c.cod_esp WHERE c.cod_cit=?', [$code]);
 
         return $row ? (array) $row : self::missing('La cita solicitada no existe.');
     }
@@ -385,7 +395,7 @@ class ReceptionService
 
     private function historyDetail(string $code): array
     {
-        $row = $this->db()->selectOne(self::HISTORY_SQL.' AND h.cod_cit=?', [$code]);
+        $row = $this->db()->selectOne($this->historySql().' AND h.cod_cit=?', [$code]);
 
         return $row ? (array) $row : self::missing('La cita solicitada no existe.');
     }

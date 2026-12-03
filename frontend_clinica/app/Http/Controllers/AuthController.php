@@ -278,10 +278,13 @@ final class AuthController extends Controller
     private function beginGoogle(Request $request, string $intent): RedirectResponse
     {
         try {
-            $redirectUri = (string) config('clinic.features.google_redirect_uri');
+            $isCloudflareTunnel = str_ends_with(strtolower($request->getHost()), '.trycloudflare.com');
+            $redirectUri = $isCloudflareTunnel
+                ? 'https://'.$request->getHttpHost().route('google.callback', [], false)
+                : (string) config('clinic.features.google_redirect_uri');
             $parts = parse_url($redirectUri);
             $origin = ($parts['scheme'] ?? '').'://'.($parts['host'] ?? '').(isset($parts['port']) ? ':'.$parts['port'] : '');
-            if (in_array($parts['scheme'] ?? '', ['http', 'https'], true) && ! empty($parts['host'])
+            if (! $isCloudflareTunnel && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && ! empty($parts['host'])
                 && $request->getSchemeAndHttpHost() !== $origin) {
                 return redirect()->away($origin.$request->getPathInfo());
             }

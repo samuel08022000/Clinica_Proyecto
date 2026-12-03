@@ -25,12 +25,12 @@
         </dl>
         <p>Proyección orientativa de cierre de los admitidos: {{ $clock($d['forecast']['cierre_admitidos']) }}. Posible sobretiempo: {{ $num($d['forecast']['sobretiempo']) }}. Demora de la siguiente cita elegible: {{ $num($d['forecast']['retraso_siguiente']) }}.</p>
         @if($residual = $d['forecast']['servicio_restante_actual'])<p>Tiempo restante orientativo de la consulta actual: {{ $num($residual['mean']) }}. Se consideran {{ $residual['tail_n'] }} consultas anteriores que superaron el tiempo ya transcurrido. @if($residual['mean'] === null)No hay suficientes registros comparables.@endif La duración de la atención la decide el médico.</p>@endif
-        <p class="queue-track__note">Las confirmadas sin llegada no se cuentan como personas en sala. Los cupos reservados se respetan.@if($tracking['role'] === 'ROL004') Los márgenes sugeridos en Agendas no reservan tiempo.@endif</p>
+        <p class="queue-track__note">Las confirmadas sin llegada no se cuentan como personas en sala.@if($tracking['role'] === 'ROL004') Los márgenes sugeridos en Agendas no reservan tiempo.@endif</p>
         @if(count($d['appointments']))
             <div class="queue-track__table" role="region" tabindex="0" aria-label="Citas autorizadas de {{ $d['name'] }}">
                 <table><thead><tr><th>Cita</th><th>Programada</th><th>Estado</th><th>Llegada</th><th>Espera actual / concluida</th><th>Consulta transcurrida / final</th><th>Posición condicionada</th><th>Espera restante orientativa</th></tr></thead><tbody>
                 @foreach($d['appointments'] as $a)
-                    <tr><th scope="row">{{ $a['appointment'] }}</th><td>{{ $clock($a['scheduled_at'] ?? null) }}</td><td>{{ $a['state'] }}<small>{{ $a['capacity_type'] ? 'Cupo '.$a['capacity_type'] : 'Ordinario o sin etiqueta de cupo' }}</small></td><td>{{ $clock($a['observed']['arrival']) }}</td><td>
+                    <tr><th scope="row">{{ $a['appointment'] }}</th><td>{{ $clock($a['scheduled_at'] ?? null) }}</td><td>{{ $a['state'] }}@if(!empty($a['capacity_type']))<small>{{ $a['capacity_type'] }}</small>@endif</td><td>{{ $clock($a['observed']['arrival']) }}</td><td>
                         @if($a['observed']['waitingCurrent'] !== null)<span data-queue-counter="{{ $a['observed']['waitingCurrent'] * 60 }}" data-queue-clock-kind="waiting">{{ $num($a['observed']['waitingCurrent']) }}</span>@else {{ $num($a['observed']['waitingCompleted']) }} @endif
                     </td><td>
                         @if($a['observed']['serviceCurrent'] !== null)<span data-queue-counter="{{ $a['observed']['serviceCurrent'] * 60 }}" data-queue-clock-kind="service">{{ $num($a['observed']['serviceCurrent']) }}</span>@else {{ $num($a['observed']['serviceCompleted']) }} @endif
@@ -44,4 +44,4 @@
 @empty
     <p>No hay citas para mostrar en este ámbito.</p>
 @endforelse
-<p class="queue-track__note">La posición orientativa considera la llegada registrada y la hora de la cita. El médico conserva la decisión sobre el orden y la duración de la atención. Los cupos no implican prioridad clínica.</p>
+<p class="queue-track__note">La posición orientativa considera la llegada registrada y la hora de la cita. El médico conserva la decisión sobre el orden y la duración de la atención.</p>

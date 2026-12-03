@@ -18,7 +18,7 @@ final class StartClinicalSession extends StartSession
     protected function handleStatefulRequest(Request $request, $session, Closure $next)
     {
         $readOnlyPoll = $request->isMethod('GET') && (
-            $request->routeIs('secretaria.derivaciones.notices', 'secretaria.cupos.notices', 'medico.cupos.notices',
+            $request->routeIs('secretaria.derivaciones.notices',
                 'paciente.seguimiento', 'secretaria.seguimiento', 'medico.seguimiento', 'administracion.seguimiento')
             || $request->header('X-Clinical-Refresh') === '1'
         );

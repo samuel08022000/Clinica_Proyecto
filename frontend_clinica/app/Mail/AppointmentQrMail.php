@@ -38,6 +38,7 @@ final class AppointmentQrMail extends Mailable
             'Cita_En_Espera' => 'Llegada registrada',
             'Cita_Cancelada' => 'Cita cancelada',
             'Cita_Afectada' => 'Cambio en tu cita',
+            'Cita_Desplazada' => 'Cambio de horario por emergencia',
             default => 'Aviso de cita',
         };
     }

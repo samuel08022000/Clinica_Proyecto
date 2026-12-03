@@ -6,14 +6,17 @@
 @section('content')
     <header class="dashboard-header">
         <a class="brand" href="{{ route('home') }}" aria-label="Ir al portal de la clínica">
-            <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
+            <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
             <span>{{ config('clinic.identity.short_name') }}</span>
         </a>
 
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-            <button class="button button--secondary" type="submit">Cerrar sesión</button>
-        </form>
+        <div style="display:flex;align-items:center;gap:0.75rem;">
+            <x-theme-toggle />
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button class="button button--secondary" type="submit">Cerrar sesión</button>
+            </form>
+        </div>
     </header>
 
     <main id="contenido-principal" class="dashboard-main">

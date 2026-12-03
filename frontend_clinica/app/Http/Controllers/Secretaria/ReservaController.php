@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Secretaria;
 use App\Exceptions\ClinicalOperationException;
 use App\Http\Requests\Secretaria\ReservationBrowseRequest;
 use App\Http\Requests\Secretaria\ReservationRequest;
-use App\Services\Clinical\CupoService;
 use App\Services\Notifications\AppointmentNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +14,7 @@ use Illuminate\View\View;
 
 class ReservaController extends ReceptionController
 {
-    public function create(ReservationBrowseRequest $request, CupoService $cupos): View
+    public function create(ReservationBrowseRequest $request): View
     {
         $filters = array_filter($request->validated(), fn ($value) => $value !== null && $value !== '');
         $referral = null;
@@ -35,7 +34,6 @@ class ReservaController extends ReceptionController
         $patients = ! $patient && isset($filters['q']) ? $this->read('pacientes', ['q' => $filters['q']])['pacientes'] : null;
         $specialties = $patient && $patient['habilitadoParaReservar'] ? $this->read('especialidades') : [];
         $specialty = collect($specialties)->firstWhere('codEsp', $filters['codEsp'] ?? null);
-        $requestedDoctor = $filters['codMed'] ?? null;
         $doctors = $specialty ? $this->read('medicos', ['codEsp' => $specialty['codEsp']]) : [];
         $slots = [];
         $selected = null;
@@ -63,13 +61,8 @@ class ReservaController extends ReceptionController
         // Browser hints use the Laravel server in the clinic zone. PostgreSQL owns D..D+14.
         $today = CarbonImmutable::now('America/La_Paz')->toDateString();
         $lastDay = CarbonImmutable::now('America/La_Paz')->addDays(14)->toDateString();
-        $cuposAgenda = null;
-        if (! $referral && ! $selected && $specialty && $requestedDoctor && isset($filters['fecha'])
-            && $filters['fecha'] >= $today && $filters['fecha'] <= $lastDay && $cupos->disponible($request)) {
-            $cuposAgenda = $cupos->agendaPanel('ROL002', ['codMed' => $requestedDoctor] + $filters);
-        }
         $view = view($selected ? 'secretaria.reservas.confirm' : 'secretaria.reservas.create',
-            compact('patient', 'patients', 'specialties', 'specialty', 'doctors', 'slots', 'selected', 'filters', 'referral', 'today', 'lastDay', 'cuposAgenda'));
+            compact('patient', 'patients', 'specialties', 'specialty', 'doctors', 'slots', 'selected', 'filters', 'referral', 'today', 'lastDay'));
         if ($message) {
             $view->with('errors', (new ViewErrorBag)->put('default', new MessageBag(['api' => $message])));
         }

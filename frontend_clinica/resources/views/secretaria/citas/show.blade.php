@@ -11,6 +11,31 @@
     @if(in_array($appointment['estado'], ['Confirmada', 'Afectada/Pendiente Reprogramación'], true))
         <x-admin.button variant="secondary" :href="route('secretaria.citas.reprogramar', $appointment['codCit'])">Reprogramar cita</x-admin.button>
     @endif
+    @if(session('emergency_result'))
+        @php($emgRes = session('emergency_result'))
+        <section class="a-panel a-stack">
+            <h2>Resumen del registro de emergencia</h2>
+            <p class="a-help">
+                Citas desplazadas: <strong>{{ $emgRes['cantidad_desplazados'] ?? 0 }}</strong> ·
+                Extensiones del turno: <strong>{{ $emgRes['extensiones_usadas_despues'] ?? 0 }}/{{ $emgRes['extensiones_maximo'] ?? 2 }}</strong>
+                @if(!empty($emgRes['requiere_extension']) && !empty($emgRes['extension_intervalo']))
+                    · Nuevo bloque extendido: <span class="a-number">{{ $emgRes['extension_intervalo']['hora_inicio'] }}–{{ $emgRes['extension_intervalo']['hora_fin'] }}</span>
+                @endif
+            </p>
+            @if(!empty($emgRes['desplazados']))
+                <x-admin.table :headings="['Cita', 'Paciente', 'Horario anterior', 'Nuevo horario']" caption="Citas recorridas por esta emergencia">
+                    @foreach($emgRes['desplazados'] as $moved)
+                        <tr>
+                            <td><a href="{{ route('secretaria.citas.show', $moved['cod_cit']) }}">{{ $moved['cod_cit'] }}</a></td>
+                            <td>{{ $moved['nombre_paciente'] }}</td>
+                            <td class="r-time">{{ $moved['hora_inicio_actual'] }}–{{ $moved['hora_fin_actual'] }}</td>
+                            <td class="r-time"><strong>{{ $moved['hora_inicio_nueva'] }}–{{ $moved['hora_fin_nueva'] }}</strong>@if(!empty($moved['es_extension'])) <x-admin.badge value="Extensión" />@endif</td>
+                        </tr>
+                    @endforeach
+                </x-admin.table>
+            @endif
+        </section>
+    @endif
     @if(session('appointment_result'))
         <section class="a-panel"><h2>Resultado de la operación</h2><dl class="a-details">
             @foreach(['estado' => 'Estado informado', 'motivoCancelacion' => 'Motivo de cancelación', 'canceladoPorUsu' => 'Cancelado por', 'canceladoEn' => 'Fecha de cancelación', 'codInc' => 'Incidencia', 'registradoPorUsu' => 'Registrado por', 'fechaRegistro' => 'Fecha de registro', 'motivo' => 'Motivo administrativo'] as $key => $label)

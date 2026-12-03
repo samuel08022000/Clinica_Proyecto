@@ -3,8 +3,6 @@
 use App\Exceptions\ClinicalOperationException;
 use App\Models\Usuario;
 use App\Services\Administration\AdministrationService;
-use App\Services\Clinical\ClinicalMaintenanceService;
-use App\Services\Clinical\CupoService;
 use App\Services\Medico\MedicoAnalisisService;
 use App\Services\Medico\MedicoAtencionService;
 use App\Services\Medico\MedicoDerivacionService;
@@ -39,11 +37,6 @@ try {
         'analysis-request' => $app->make(MedicoAnalisisService::class)->request($payload['appointment'], $payload['data']),
         'analysis-update' => $app->make(MedicoAnalisisService::class)->update($payload['code'], $payload['data']),
         'reserve' => $app->make(ReceptionService::class)->request('POST', 'citas', $payload['data']),
-        'cupo-authorize' => $app->make(CupoService::class)->autorizar($payload['code'], $payload['data']),
-        'cupo-confirm' => $app->make(CupoService::class)->confirmar($payload['code']),
-        'cupo-cancel' => $app->make(CupoService::class)->cancelar($payload['code']),
-        'cupo-expire' => $app->make(ClinicalMaintenanceService::class)->expirePrioritySlots(),
-        'cupo-policy' => $app->make(CupoService::class)->politica($payload['code'], $payload['data']),
         'reschedule' => $app->make(ReceptionService::class)->request('POST', 'citas/'.$payload['code'].'/reprogramar', $payload['data']),
         'agenda-block' => $app->make(AdministrationService::class)->request('POST', 'administracion/medicos/'.$payload['code'].'/bloqueos', $payload['data']),
         default => throw new InvalidArgumentException('Operación concurrente no soportada.'),

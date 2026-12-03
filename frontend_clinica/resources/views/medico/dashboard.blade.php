@@ -3,7 +3,7 @@
 @section('medico_content')
     <x-admin.heading title="Resumen del día" :description="ucfirst(\Illuminate\Support\Carbon::parse($fecha)->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY'))" />
 
-    <details class="m-summary">
+    <details class="m-summary" open>
         <summary><span>Indicadores del día</span><strong>{{ $resumen['enEspera'] }} en espera · {{ $resumen['enAtencion'] }} en atención</strong></summary>
         <div class="a-metrics m-metrics">
             <a href="{{ route('medico.agenda.index', ['fecha' => $fecha]) }}"><dl><dt>Citas de hoy</dt><dd>{{ $resumen['citasHoy'] }}</dd></dl><small>Agenda completa</small></a>

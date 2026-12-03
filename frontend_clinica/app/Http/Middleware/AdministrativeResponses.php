@@ -14,7 +14,7 @@ class AdministrativeResponses
         $response = $next($request);
 
         // The existing role middleware fails closed during an authorization outage.
-        if ($response->getStatusCode() === 503 && ! $request->routeIs('administracion.cupos.*') && ! $response->isRedirection()) {
+        if ($response->getStatusCode() === 503 && ! $response->isRedirection()) {
             $response = response()->view('administracion.error', [
                 'status' => 503,
                 'message' => 'No fue posible validar la sesión o consultar el servicio. Tu sesión se conserva; reintenta en unos momentos.',

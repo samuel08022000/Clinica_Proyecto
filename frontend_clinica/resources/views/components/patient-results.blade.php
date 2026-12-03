@@ -10,6 +10,7 @@
             <tr><td>{{ $patient['nombreCompleto'] }}<small>{{ $patient['codPac'] }}</small></td><td>{{ $patient['ci'] ?? 'No informado' }}</td><td>{{ $patient['email'] }}</td><td><x-admin.badge :value="$patient['estadoCuenta']" /></td>
                 <td><div class="a-actions">
                     @if($destination === 'reservation')<a href="{{ route('secretaria.reservas.create', ['codPac' => $patient['codPac']]) }}">Seleccionar paciente</a>
+                    @elseif($destination === 'emergency')<a href="{{ route('secretaria.emergencias.create', ['codPac' => $patient['codPac']]) }}">Seleccionar para emergencia</a>
                     @else<a href="{{ route('secretaria.pacientes.show', $patient['codPac']) }}">Ver perfil</a><a href="{{ route('secretaria.historial.show', $patient['codPac']) }}">Historial</a><a href="{{ route('secretaria.reservas.create', ['codPac' => $patient['codPac']]) }}">Nueva reserva</a>@endif
                 </div></td>
             </tr>

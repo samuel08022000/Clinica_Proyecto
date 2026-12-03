@@ -33,8 +33,6 @@ class SecretariaPanelTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Estos casos usan un servicio de recepción simulado. Los cupos se prueban con PostgreSQL aislado.
-        config(['clinic.features.priority_slots' => false]);
         $this->travelTo(Carbon::parse('2026-11-12 15:00:00', 'America/La_Paz'));
         $this->withoutVite();
         $notifications = $this->partialMock(AppointmentNotificationService::class);
@@ -174,7 +172,7 @@ class SecretariaPanelTest extends TestCase
     public function test_screens_render_real_contracts_and_shared_components(string $path, string $text): void
     {
         $this->secretary()->get($path)->assertOk()->assertSee($text)->assertSee('Ángela Secretaria')
-            ->assertSee('Proyecto Clínica')->assertSee('<h1', false)->assertSee('id="contenido-principal"', false)
+            ->assertSee('SEDEMED')->assertSee('<h1', false)->assertSee('id="contenido-principal"', false)
             ->assertSee('data-referral-notices="'.route('secretaria.derivaciones.notices').'"', false)
             ->assertDontSee('administracion/')->assertDontSee('@endsection')
             ->assertHeader('Cache-Control', 'no-store, private');

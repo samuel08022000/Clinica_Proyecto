@@ -218,7 +218,7 @@ final class DynamicQueueProjector
             $estimates[$id] = new QueueWaitEstimate($inconsistent ? 'inconsistente' : 'insuficiente', reason: $failure ?? 'Duración restante de la consulta activa no disponible.');
         }
         $assumptions = ['Proyección condicionada por elegibilidad max(llegada,hora programada), hora programada e identificador como desempate; el médico conserva el orden asistencial.',
-            'Cupos preventivos y extraordinarios no implican prioridad clínica. Rangos orientativos de escenarios sin cobertura predictiva validada.'];
+            'Rangos orientativos de escenarios sin cobertura predictiva validada.'];
         foreach ($rows as $id => $r) {
             [$ahead,$position] = $positions[$id] ?? [null, null];
             $estimate = $estimates[$id] ?? new QueueWaitEstimate($r['state'] === 'Inconsistente' ? 'inconsistente' : 'observado', reason: $r['reason']);

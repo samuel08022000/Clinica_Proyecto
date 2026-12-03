@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Medico;
 
 use App\Exceptions\ClinicalOperationException;
 use App\Http\Controllers\Controller;
-use App\Services\Clinical\CupoService;
 use App\Services\Medico\MedicoAtencionService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -13,13 +12,11 @@ final class AgendaController extends Controller
 {
     public function __construct(private MedicoAtencionService $service) {}
 
-    public function index(Request $request, CupoService $cupos): View
+    public function index(Request $request): View
     {
         $date = $request->has('fecha') ? $this->queryString($request, 'fecha') : null;
 
-        $agenda = $this->service->agenda($date);
-
-        return view('medico.agenda.index', $agenda + ['etiquetasCupo' => $cupos->etiquetasMedico($agenda['citas'])]);
+        return view('medico.agenda.index', $this->service->agenda($date));
     }
 
     public function history(Request $request): View

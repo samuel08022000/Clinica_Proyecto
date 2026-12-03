@@ -38,6 +38,6 @@ final class QueueSchemaReadiness
 
         return ['v19_verified' => $index && $function, 'index_valid' => $index, 'function_valid' => $function,
             'status' => $index && $function ? 'exclusividad_verificada' : 'exclusividad_no_verificada',
-            'note' => 'Verificación conservadora de definición PostgreSQL 16, no solo de nombre. Compatible_cupos es un diagnóstico independiente.'];
+            'note' => 'Verificación conservadora de definición PostgreSQL 16, no solo de nombre.'];
     }
 }

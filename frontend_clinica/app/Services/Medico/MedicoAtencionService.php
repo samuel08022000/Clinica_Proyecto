@@ -7,6 +7,7 @@ use App\Models\Usuario;
 use App\Services\Clinical\ClinicalRoleGuard;
 use App\Services\Clinical\ClinicalSqlException;
 use App\Services\Clinical\ClinicalTransaction;
+use App\Services\Reception\EmergenciaService;
 use App\Support\AppointmentPresentation;
 use DateTimeImmutable;
 use Illuminate\Database\Connection;
@@ -15,19 +16,26 @@ use Illuminate\Database\QueryException;
 
 final class MedicoAtencionService
 {
-    private const CITA_SQL = <<<'SQL'
+    private function citaSql(Connection $db): string
+    {
+        $emg = EmergenciaService::hasEmergencyColumns($db)
+            ? ', c.es_emergencia AS "esEmergencia", c.motivo_emergencia AS "motivoEmergencia"'
+            : ', false AS "esEmergencia", NULL::text AS "motivoEmergencia"';
+
+        return <<<SQL
         SELECT c.cod_cit AS "codCit", c.cod_pac AS "codPac", up.nombre_completo AS "nombrePaciente",
                c.cod_esp AS "codEsp", e.nombre_especialidad AS "nombreEspecialidad",
                c.fecha, c.hora_inicio AS "horaInicio", c.hora_fin AS "horaFin", c.estado,
                c.canal_reserva AS "canalReserva", c.hora_llegada_checkin AS "horaLlegadaCheckin",
                c.checkin_por_usu AS "checkinPorUsu", c.fecha_atencion AS "fechaAtencion",
-               c.atendida_por_usu AS "atendidaPorUsu", c.hora_inicio_atencion AS "horaInicioAtencion"
+               c.atendida_por_usu AS "atendidaPorUsu", c.hora_inicio_atencion AS "horaInicioAtencion"{$emg}
         FROM citas c
         JOIN pacientes p ON p.cod_pac=c.cod_pac
         JOIN usuarios up ON up.cod_usu=p.cod_usu
         JOIN especialidades e ON e.cod_esp=c.cod_esp
         WHERE c.cod_med=?
         SQL;
+    }
 
     public function __construct(
         private DatabaseManager $database,
@@ -93,7 +101,7 @@ final class MedicoAtencionService
             if ($from !== null && $to !== null && $from > $to) {
                 throw new ClinicalOperationException(400, 'El rango de fechas no es válido.', 'VALIDACION');
             }
-            $sql = self::CITA_SQL." AND c.estado='Atendida'";
+            $sql = $this->citaSql($db)." AND c.estado='Atendida'";
             $bindings = [$doctor['codMed']];
             if ($from !== null) {
                 $sql .= ' AND c.fecha>=?';
@@ -236,12 +244,12 @@ final class MedicoAtencionService
 
     private function agendaRows(Connection $db, string $doctor, string $date): array
     {
-        return self::rows($db->select(self::CITA_SQL.' AND c.fecha=? ORDER BY c.hora_inicio,c.cod_cit', [$doctor, $date]));
+        return self::rows($db->select($this->citaSql($db).' AND c.fecha=? ORDER BY c.hora_inicio,c.cod_cit', [$doctor, $date]));
     }
 
     private function appointmentRow(Connection $db, string $doctor, string $code): array
     {
-        $row = $db->selectOne(self::CITA_SQL.' AND c.cod_cit=?', [$doctor, $code]);
+        $row = $db->selectOne($this->citaSql($db).' AND c.cod_cit=?', [$doctor, $code]);
         if ($row === null) {
             self::missingAppointment();
         }

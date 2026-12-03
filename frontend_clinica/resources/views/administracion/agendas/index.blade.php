@@ -4,9 +4,6 @@
 @section('admin_content')
     <x-admin.heading title="Agendas y horarios" description="Revisa la atención registrada y organiza la jornada del profesional.">
         @if($doctor)
-            @if(app(\App\Services\Clinical\CupoService::class)->disponible(request()))
-                <x-admin.button variant="secondary" :href="route('administracion.cupos.configuration', $doctor['codMed'])">Política y preventivos</x-admin.button>
-            @endif
             <x-admin.button :href="route('administracion.agendas.create', $doctor['codMed'])"><x-admin.icon name="plus" />Agregar horario</x-admin.button>
         @endif
     </x-admin.heading>

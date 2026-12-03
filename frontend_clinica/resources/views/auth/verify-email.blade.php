@@ -7,10 +7,13 @@
     <main id="contenido-principal" class="registration-shell">
         <header class="registration-header">
             <a class="brand" href="{{ route('home') }}" aria-label="Volver al inicio">
-                <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
+                <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
                 <span>{{ config('clinic.identity.short_name') }}</span>
             </a>
-            <a class="text-link" href="{{ route('login') }}">Volver al inicio de sesión</a>
+            <div class="registration-header__actions">
+                <x-theme-toggle />
+                <a class="text-link" href="{{ route('login') }}">Volver al inicio de sesión</a>
+            </div>
         </header>
 
         <div class="registration-layout registration-layout--verification">

@@ -29,6 +29,8 @@ final class PatientAppointmentPresentation
             'cancelable' => (bool) ($appointment['puedeCancelar'] ?? ($state === 'Confirmada' && ! $expired)),
             'reprogramable' => (bool) ($appointment['puedeReprogramar'] ?? ($state === 'Confirmada' && ! $expired)),
             'requiereReprogramacion' => $state === 'Afectada/Pendiente Reprogramación',
+            'fueDesplazadaPorEmergencia' => filled($appointment['motivoReprogramacion'] ?? null)
+                && str_starts_with((string) $appointment['motivoReprogramacion'], 'Recorrida por atención de emergencia'),
             'estadoTexto' => self::stateText($operationalState),
             'estadoClase' => self::stateClass($operationalState),
         ];

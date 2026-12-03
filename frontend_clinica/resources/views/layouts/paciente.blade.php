@@ -6,12 +6,13 @@
     <header class="pac-topbar">
         <div class="pac-topbar__inner" data-queue-sensitive>
             <a class="brand" href="{{ route('paciente.home') }}" aria-label="Ir al inicio del paciente">
-                <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
+                <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
                 <span>{{ config('clinic.identity.short_name') }}<small>Portal del paciente</small></span>
             </a>
 
             <div class="pac-user">
                 <span class="pac-user__name">{{ session('nombre_usuario') }}</span>
+                <x-theme-toggle />
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button class="pac-signout" type="submit"><x-admin.icon name="logout" /> Cerrar sesión</button>

@@ -16,12 +16,6 @@ final class ClinicalCheck extends Command
         'R__verificacion_email_otp.sql',
     ];
 
-    private const PRIORITY_SCRIPTS = [
-        'V16__cupos_prioritarios.sql',
-        'V17__consultas_paneles_cupos.sql',
-        'V18__mantenimiento_cupos.sql',
-    ];
-
     protected $signature = 'clinical:check';
 
     protected $description = 'Comprueba en solo lectura la conexión y el esquema PostgreSQL clínico';
@@ -54,16 +48,10 @@ final class ClinicalCheck extends Command
     {
         $info = $db->selectOne(<<<'SQL'
             SELECT current_database() AS database, current_user AS role,
-                   current_setting('server_version') AS version, current_setting('TimeZone') AS timezone,
-                   to_regnamespace('cupos') IS NOT NULL AS priority_schema,
-                   obj_description(to_regnamespace('cupos'), 'pg_namespace') AS priority_manifest
+                   current_setting('server_version') AS version, current_setting('TimeZone') AS timezone
             SQL);
-        $hasPriority = $info->priority_schema;
-        $priorityEnabled = (bool) config('clinic.features.priority_slots');
-        $manifest = $info->priority_manifest;
-        unset($info->priority_schema, $info->priority_manifest);
 
-        $issues = $this->missingRequirements($db, $hasPriority);
+        $issues = $this->missingRequirements($db);
         $history = $db->selectOne(<<<'SQL'
             SELECT coalesce(has_table_privilege(c.oid, 'SELECT'), false) AS readable
             FROM pg_class c
@@ -78,28 +66,6 @@ final class ClinicalCheck extends Command
             foreach (array_diff(self::BASE_SCRIPTS, $baseScripts) as $script) {
                 $issues[] = "Flyway: falta instalación exitosa de {$script}";
             }
-        }
-
-        $priorityScripts = [];
-        if ($hasPriority) {
-            $entries = str_starts_with($manifest ?? '', 'clinical-upgrades ') ? explode(' ', $manifest) : [];
-            foreach (self::PRIORITY_SCRIPTS as $script) {
-                $pattern = '/^'.preg_quote($script, '/').'=[0-9a-f]{64}$/iD';
-                if (preg_grep($pattern, $entries)) {
-                    $priorityScripts[] = $script;
-                } else {
-                    $issues[] = "Esquema cupos: falta registro de {$script}";
-                }
-            }
-        } elseif ($priorityEnabled || $db->scalar(<<<'SQL'
-            SELECT EXISTS (
-                SELECT 1 FROM pg_proc
-                WHERE oid IN (to_regprocedure('public.reservar_cita(text,text,text,text,text)'),
-                              to_regprocedure('public.reprogramar_cita(text,text,text,text)'))
-                  AND strpos(prosrc, 'cupos.') > 0
-            )
-            SQL)) {
-            $issues[] = 'Falta el esquema cupos requerido por la configuración o por las funciones de agenda.';
         }
 
         $info->clinical_date = in_array('Función public.fecha_clinica()', $issues, true)
@@ -121,23 +87,20 @@ final class ClinicalCheck extends Command
             'connection' => $info,
             'domain_tables' => (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename <> 'flyway_schema_history'"),
             'views' => (int) $db->scalar("SELECT count(*) FROM pg_views WHERE schemaname='public'"),
-            'priority_tables' => (int) $db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='cupos'"),
-            'priority_enabled' => $priorityEnabled,
-            'schema_status' => $issues !== [] ? 'incompleto' : ($hasPriority ? 'compatible_cupos' : 'compatible_base'),
+            'schema_status' => $issues !== [] ? 'incompleto' : 'compatible_base',
             'flyway_history' => match ($history?->readable) {
                 true => 'consultado',
                 false => 'sin_permiso_de_lectura',
                 null => 'ausente',
             },
-            'installed_scripts' => [...array_values($baseScripts), ...$priorityScripts],
+            'installed_scripts' => array_values($baseScripts),
             'schema_issues' => $issues,
             'queues' => $queueSchema,
         ];
     }
 
-    private function missingRequirements(Connection $db, bool $hasPriority): array
+    private function missingRequirements(Connection $db): array
     {
-        // Los objetos internos de cupos deben existir. Solo la API de la aplicación exige EXECUTE.
         return array_column($db->select(<<<'SQL'
             WITH relations(scope, name, kind) AS (
                 SELECT 'public', unnest(ARRAY[
@@ -148,9 +111,7 @@ final class ClinicalCheck extends Command
                     'usuarios_identidades_externas', 'bloqueos_citas_afectadas'
                 ]), 'r'
                 UNION ALL VALUES
-                    ('public', 'v_agenda_disponibilidad', 'v'), ('public', 'v_historial_citas', 'v'),
-                    ('cupos', 'politicas_cupo', 'r'), ('cupos', 'intervalos_cupo', 'r'),
-                    ('cupos', 'solicitudes_cupo', 'r'), ('cupos', 'v_disponibilidad_base', 'v')
+                    ('public', 'v_agenda_disponibilidad', 'v'), ('public', 'v_historial_citas', 'v')
             ), routines(scope, signature, app_execute) AS (VALUES
                 ('public', 'fecha_clinica()', true), ('public', 'ahora_clinica()', true),
                 ('public', 'actor_actual()', true), ('public', 'reservar_cita(text,text,text,text,text)', true),
@@ -159,49 +120,24 @@ final class ClinicalCheck extends Command
                 ('public', 'marcar_inasistencias_vencidas()', true),
                 ('public', 'desbloquear_sanciones_vencidas()', true),
                 ('public', 'tomar_notificaciones(integer)', true),
-                ('public', 'finalizar_notificacion(bigint,boolean,text)', true),
-                ('cupos', 'crear_solicitud(text,text,text,date,time,time,text,text)', true),
-                ('cupos', 'autorizar(text,text,timestamp,timestamp,text,text)', true),
-                ('cupos', 'rechazar(text,text,timestamp,timestamp)', true),
-                ('cupos', 'cancelar(text)', true), ('cupos', 'confirmar(text,text)', true),
-                ('cupos', 'expirar(text)', true),
-                ('cupos', 'consultar(text,text,boolean,integer)', true),
-                ('cupos', 'configurar_politica(text,boolean,boolean,integer,integer,integer,time,time,boolean)', true),
-                ('cupos', 'consultar_configuracion(text,text)', true),
-                ('cupos', 'gestionar_preventivo(text,boolean)', true),
-                ('cupos', 'reservar_cita_nucleo(text,text,text,text,text,text)', false),
-                ('cupos', 'reprogramar_cita_nucleo(text,text,text,text,text)', false),
-                ('cupos', 'bandeja_panel(text,date,text,text,integer,boolean)', true),
-                ('cupos', 'agenda_panel(text,text,text,date,text,text)', true),
-                ('cupos', 'etiquetas_panel(text,text[])', true),
-                ('cupos', 'opciones_extra_panel(text,text,date,text,text)', false),
-                ('cupos', 'expirar_vencidas()', true)
+                ('public', 'finalizar_notificacion(bigint,boolean,text)', true)
             ), constraints(scope, table_name, name, kind, referenced_table) AS (VALUES
                 ('public', 'citas', 'ex_citas_medico_sin_solape', 'x', NULL),
                 ('public', 'citas', 'ex_citas_paciente_sin_solape', 'x', NULL),
-                ('public', 'slots_agenda', 'uq_slots_agenda_version', 'u', NULL),
-                ('cupos', 'intervalos_cupo', 'intervalos_cupo_cod_slot_fkey', 'f', 'public.slots_agenda'),
-                ('cupos', 'solicitudes_cupo', 'solicitudes_cupo_cod_slot_autorizado_fkey', 'f', 'cupos.intervalos_cupo'),
-                ('cupos', 'solicitudes_cupo', 'solicitudes_cupo_cod_cit_fkey', 'f', 'public.citas'),
-                ('cupos', 'solicitudes_cupo', 'solicitudes_cupo_cod_cit_key', 'u', NULL),
-                ('cupos', 'solicitudes_cupo', 'solicitudes_cupo_estado_check', 'c', NULL)
+                ('public', 'slots_agenda', 'uq_slots_agenda_version', 'u', NULL)
             ), triggers(scope, table_name, name) AS (VALUES
                 ('public', 'citas', 'trg_00_serializar_reserva'), ('public', 'citas', 'trg_validar_cita'),
-                ('public', 'citas', 'trg_procesar_evento_cita'),
-                ('cupos', 'solicitudes_cupo', 'trg_validar_solicitud_cupo'),
-                ('cupos', 'solicitudes_cupo', 'trg_auditar_solicitud_cupo')
-            ), scopes(name) AS (
-                SELECT 'public' UNION ALL SELECT 'cupos' WHERE CAST(? AS boolean)
+                ('public', 'citas', 'trg_procesar_evento_cita')
             ), missing AS (
                 SELECT r.scope, 'Relación ' || r.scope || '.' || r.name AS issue
-                FROM relations r JOIN scopes s ON s.name = r.scope
+                FROM relations r
                 WHERE NOT EXISTS (
                     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = r.scope AND c.relname = r.name AND c.relkind::text = r.kind
                 )
                 UNION ALL
                 SELECT r.scope, 'Función ' || r.scope || '.' || r.signature
-                FROM routines r JOIN scopes s ON s.name = r.scope
+                FROM routines r
                 WHERE NOT EXISTS (
                     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                     WHERE n.nspname = r.scope AND p.prokind = 'f'
@@ -211,7 +147,7 @@ final class ClinicalCheck extends Command
                 )
                 UNION ALL
                 SELECT r.scope, 'Restricción ' || r.scope || '.' || r.table_name || '.' || r.name
-                FROM constraints r JOIN scopes s ON s.name = r.scope
+                FROM constraints r
                 WHERE NOT EXISTS (
                     SELECT 1 FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
                     JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -223,7 +159,7 @@ final class ClinicalCheck extends Command
                 )
                 UNION ALL
                 SELECT r.scope, 'Trigger ' || r.scope || '.' || r.table_name || '.' || r.name
-                FROM triggers r JOIN scopes s ON s.name = r.scope
+                FROM triggers r
                 WHERE NOT EXISTS (
                     SELECT 1 FROM pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid
                     JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -242,6 +178,6 @@ final class ClinicalCheck extends Command
                 )
             )
             SELECT issue FROM missing ORDER BY scope, issue
-            SQL, [$hasPriority]), 'issue');
+            SQL), 'issue');
     }
 }

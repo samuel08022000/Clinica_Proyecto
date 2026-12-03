@@ -45,37 +45,29 @@ final class ClinicalInfrastructureTest extends TestCase
         $this->assertSame(['v_agenda_disponibilidad', 'v_historial_citas'], $this->owner->query("SELECT viewname FROM pg_views WHERE schemaname='public' ORDER BY viewname")->fetchAll(PDO::FETCH_COLUMN));
         $this->assertSame(['B9__instalacion_sin_datos_demo.sql', 'V10__derivaciones_recepcion_enlazadas.sql', 'R__verificacion_email_otp.sql'], $this->owner->query('SELECT script FROM flyway_schema_history WHERE success ORDER BY installed_rank')->fetchAll(PDO::FETCH_COLUMN));
         $this->assertSame(['btree_gist', 'pgcrypto'], $this->owner->query("SELECT extname FROM pg_extension WHERE extname IN ('btree_gist','pgcrypto') ORDER BY extname")->fetchAll(PDO::FETCH_COLUMN));
-        $definitions = ['public' => [], 'cupos' => []];
-        $triggers = ['public' => [], 'cupos' => []];
+        $definitions = ['public' => []];
+        $triggers = ['public' => []];
         $files = ['B9__instalacion_sin_datos_demo.sql', 'V10__derivaciones_recepcion_enlazadas.sql', 'R__verificacion_email_otp.sql', '../upgrade/V11__permisos_notificaciones.sql', '../upgrade/V14__inicio_real_atencion.sql', '../upgrade/V15__vigencia_recordatorios.sql'];
-        $hasCupos = $this->owner->query("SELECT to_regnamespace('cupos') IS NOT NULL")->fetchColumn();
-        $hasCuposPanel = $this->owner->query("SELECT to_regprocedure('cupos.agenda_panel(text,text,text,date,text,text)') IS NOT NULL")->fetchColumn();
-        $hasCuposMaintenance = $this->owner->query("SELECT to_regprocedure('cupos.expirar_vencidas()') IS NOT NULL")->fetchColumn();
-        if ($hasCupos) {
-            $files[] = '../upgrade/V16__cupos_prioritarios.sql';
-        }
-        if ($hasCuposPanel) {
-            $files[] = '../upgrade/V17__consultas_paneles_cupos.sql';
-        }
-        if ($hasCuposMaintenance) {
-            $files[] = '../upgrade/V18__mantenimiento_cupos.sql';
-        }
         if ($this->owner->query("SELECT to_regclass('public.uq_citas_medico_atencion_abierta') IS NOT NULL")->fetchColumn()) {
             $files[] = '../upgrade/V19__exclusividad_atencion_medica.sql';
         }
+        $hasEmergencias = $this->owner->query("SELECT to_regprocedure('public.registrar_cita_emergencia(text,text,text,date,time,text)') IS NOT NULL")->fetchColumn();
+        if ($hasEmergencias) {
+            $files[] = '../upgrade/V21__emergencias_desplazamiento_cupos.sql';
+        }
         foreach ($files as $file) {
             $sql = str_replace("\r\n", "\n", file_get_contents(base_path('../database_clinica/migration/'.$file)));
-            preg_match_all('/CREATE(?: OR REPLACE)? FUNCTION (public|cupos)\.(\w+)\s*\(.*?\bAS \$\$(.*?)\$\$/si', $sql, $matches, PREG_SET_ORDER);
+            preg_match_all('/CREATE(?: OR REPLACE)? FUNCTION (public)\.(\w+)\s*\(.*?\bAS \$\$(.*?)\$\$/si', $sql, $matches, PREG_SET_ORDER);
             foreach ($matches as [, $schema, $name, $body]) {
                 $definitions[$schema][$name] = $body;
             }
-            preg_match_all('/CREATE TRIGGER (\w+)[^;]+? ON (public|cupos)\./i', $sql, $matches, PREG_SET_ORDER);
+            preg_match_all('/CREATE TRIGGER (\w+)[^;]+? ON (public)\./i', $sql, $matches, PREG_SET_ORDER);
             foreach ($matches as [, $name, $schema]) {
                 $triggers[$schema][] = $name;
             }
         }
-        $this->assertCount(44, $definitions['public']);
-        $this->assertCount($hasCuposMaintenance ? 26 : ($hasCuposPanel ? 25 : ($hasCupos ? 21 : 0)), $definitions['cupos']);
+        $this->assertCount($hasEmergencias ? 47 : 44, $definitions['public']);
+        $this->assertFalse($this->owner->query("SELECT to_regnamespace('cupos') IS NOT NULL")->fetchColumn());
         $functions = $this->owner->prepare('SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=? AND p.proname=?');
         foreach ($definitions as $schema => $schemaDefinitions) {
             foreach ($schemaDefinitions as $name => $body) {
@@ -89,7 +81,7 @@ final class ClinicalInfrastructureTest extends TestCase
             sort($schemaTriggers);
             $triggerQuery->execute([$schema]);
             $actualTriggers = $triggerQuery->fetchAll(PDO::FETCH_COLUMN);
-            $this->assertCount($schema === 'public' ? 32 : ($hasCupos ? 4 : 0), $actualTriggers);
+            $this->assertCount(32, $actualTriggers);
             $this->assertSame($schemaTriggers, $actualTriggers);
         }
         $this->assertSame(0, (int) $this->owner->query("SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated")->fetchColumn());
@@ -101,16 +93,6 @@ final class ClinicalInfrastructureTest extends TestCase
         $column = $this->owner->query("SELECT data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='citas' AND column_name='hora_inicio_atencion'")->fetch(PDO::FETCH_ASSOC);
         $this->assertSame(['data_type' => 'timestamp with time zone', 'is_nullable' => 'YES'], $column);
         $this->assertSame('NO', $this->owner->query("SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='slots_agenda' AND column_name='cod_hor'")->fetchColumn());
-        if ($hasCupos) {
-            $this->assertSame(['intervalos_cupo', 'politicas_cupo', 'solicitudes_cupo'], $this->owner->query("SELECT tablename FROM pg_tables WHERE schemaname='cupos' ORDER BY tablename")->fetchAll(PDO::FETCH_COLUMN));
-            $this->assertSame(0, $this->clinical->scalar("SELECT count(*) FROM pg_class c WHERE c.relnamespace='cupos'::regnamespace AND c.relkind='r' AND has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE')"));
-            $this->assertSame($hasCuposMaintenance ? 16 : ($hasCuposPanel ? 15 : 12), $this->clinical->scalar("SELECT count(*) FROM pg_proc p WHERE p.pronamespace='cupos'::regnamespace AND has_function_privilege(current_user,p.oid,'EXECUTE')"));
-            $this->assertSame(0, $this->clinical->scalar("SELECT count(*) FROM pg_proc p WHERE p.pronamespace='cupos'::regnamespace AND has_function_privilege('public',p.oid,'EXECUTE')"));
-        }
-        if ($hasCuposMaintenance) {
-            $this->assertSame(0, $this->clinical->scalar("SELECT count(*) FROM pg_proc WHERE pronamespace='cupos'::regnamespace AND prosecdef AND NOT COALESCE(proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp'],false)"));
-            $this->assertFalse($this->clinical->scalar("SELECT has_table_privilege(current_user,'public.citas','INSERT')"));
-        }
     }
 
     public function test_laravel_reads_views_functions_and_bound_parameters_with_limited_permissions(): void

@@ -8,6 +8,7 @@
                 <td><a href="{{ route('secretaria.pacientes.show', $appointment['codPac']) }}">{{ $appointment['nombrePaciente'] }}</a><small>{{ $appointment['codPac'] }}</small></td>
                 <td>{{ $appointment['nombreMedico'] }}<small>{{ $appointment['nombreEspecialidad'] }}</small></td>
                 <td><x-appointment-status :value="\App\Support\AppointmentPresentation::operationalState($appointment)" />
+                    @if(!empty($appointment['esEmergencia']))<small><x-admin.badge value="Emergencia" /></small>@endif
                     @if($history && filled($appointment['motivoCancelacion'] ?? $appointment['motivoInasistencia'] ?? null))<small>{{ $appointment['motivoCancelacion'] ?? $appointment['motivoInasistencia'] }}</small>@endif
                 </td>
                 @unless($overview)<td>{{ $appointment['canalReserva'] }}</td>@endunless

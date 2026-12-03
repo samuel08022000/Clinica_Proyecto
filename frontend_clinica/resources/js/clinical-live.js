@@ -1,31 +1,14 @@
 import { setupQueueTracking } from './queue-tracking';
 import { setupReferralNotices } from './referral-notices';
-import { setupCupoNotices } from './cupo-notices';
 
 if (!window.__clinicalLiveInitialized) {
 window.__clinicalLiveInitialized = true;
 const refreshQueue = setupQueueTracking();
 const liveContent = document.querySelector('[data-clinical-live-content]');
 const refreshNotices = setupReferralNotices(document.querySelector('[data-referral-notices]'));
-const refreshCupos = setupCupoNotices(document.querySelector('[data-cupos-notices]'));
-const noticeSources = [refreshNotices, refreshCupos].filter(Boolean);
-const confirmation = document.querySelector('form[data-cupo-deadline]');
+const noticeSources = [refreshNotices].filter(Boolean);
 
-const checkDeadline = () => {
-    if (!confirmation || Date.now() < Date.parse(confirmation.dataset.cupoDeadline)) return false;
-    confirmation.querySelector('[data-cupo-confirm-fields]').disabled = true;
-    confirmation.querySelector('[data-cupo-expired]').hidden = false;
-    return true;
-};
-confirmation?.addEventListener('submit', (event) => {
-    if (checkDeadline()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-    }
-}, { capture: true });
-checkDeadline();
-
-if (liveContent || noticeSources.length || confirmation || refreshQueue) {
+if (liveContent || noticeSources.length || refreshQueue) {
     let busy = false;
     let refreshOnResume = false;
     const canRefresh = () => !document.hidden
@@ -90,10 +73,7 @@ if (liveContent || noticeSources.length || confirmation || refreshQueue) {
             }
         }
     };
-    const refresh = () => {
-        checkDeadline();
-        return runRefresh(true);
-    };
+    const refresh = () => runRefresh(true);
     if (liveContent) {
         const markDirty = (event) => {
             const form = event.target.closest('form');
@@ -110,7 +90,6 @@ if (liveContent || noticeSources.length || confirmation || refreshQueue) {
     }
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-            checkDeadline();
             return runRefresh(true, true);
         }
     });

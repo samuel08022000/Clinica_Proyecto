@@ -48,7 +48,10 @@
             <div><dt>Médico</dt><dd>{{ $cita['nombreMedico'] }}</dd></div>
             <div><dt>Fecha</dt><dd>{{ $cita['fechaTexto'] }}</dd></div>
             <div><dt>Horario</dt><dd>{{ $cita['horaTexto'] }}</dd></div>
-            <div><dt>Estado</dt><dd>{{ $cita['estadoTexto'] }}</dd></div>
+            <div><dt>Estado</dt><dd>{{ $cita['estadoTexto'] }}@if(!empty($cita['esEmergencia'])) · Emergencia @endif</dd></div>
+            @if(!empty($cita['fueDesplazadaPorEmergencia']))
+                <div><dt>Ajuste de horario</dt><dd>{{ $cita['motivoReprogramacion'] }}. Tu pase QR sigue vigente.</dd></div>
+            @endif
         </dl>
     </section>
 

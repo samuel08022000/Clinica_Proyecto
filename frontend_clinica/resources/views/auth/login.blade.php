@@ -7,7 +7,7 @@
     <main id="contenido-principal" class="auth-shell">
         <section class="auth-visual" aria-labelledby="auth-visual-title">
             <a class="brand brand--light" href="{{ route('home') }}" aria-label="Volver al inicio">
-                <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
+                <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
                 <span>{{ config('clinic.identity.short_name') }}</span>
             </a>
             <img
@@ -26,11 +26,14 @@
 
         <section class="auth-panel" aria-labelledby="login-title">
             <div class="auth-panel__inner">
-                <div class="auth-mobile-brand">
-                    <a class="brand" href="{{ route('home') }}">
-                        <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 5v30M5 20h30" /><path d="M11 11h18v18H11z" /></svg>
-                        <span>{{ config('clinic.identity.short_name') }}</span>
-                    </a>
+                <div class="auth-panel__topbar">
+                    <div class="auth-mobile-brand">
+                        <a class="brand" href="{{ route('home') }}">
+                            <img class="brand__mark" src="{{ asset('images/sedemed-escudo.png') }}" alt="" width="34" height="34">
+                            <span>{{ config('clinic.identity.short_name') }}</span>
+                        </a>
+                    </div>
+                    <x-theme-toggle />
                 </div>
 
                 <header class="form-heading">

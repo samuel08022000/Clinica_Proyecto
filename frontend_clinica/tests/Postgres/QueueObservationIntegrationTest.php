@@ -22,15 +22,15 @@ final class QueueObservationIntegrationTest extends TestCase
     {
         parent::setUp();
         if (getenv('CLINICAL_PG_TESTS') !== '1') {
-            $this->markTestSkipped('Requiere PostgreSQL aislado equivalente V16–V18.');
+            $this->markTestSkipped('Requiere PostgreSQL 16 aislado con esquema clínico vigente.');
         }
         $this->db = DB::connection('clinical');
         $this->runtime = $this->db->getPdo();
         $owner = $this->clinicalTestOwner();
         $this->db->setPdo($owner);
         $this->db->beginTransaction();
-        $this->assertSame(27, (int) $this->db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname IN ('public','cupos')"));
-        $this->assertNotNull($this->db->scalar("SELECT to_regprocedure('cupos.expirar_vencidas()')::text"));
+        $this->assertSame(24, (int) $this->db->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public'"));
+        $this->assertNull($this->db->scalar("SELECT to_regnamespace('cupos')::text"));
         $this->withoutVite();
     }
 

@@ -109,25 +109,8 @@ final class DynamicQueueService
                     if (! $data) {
                         continue;
                     }
-                    $types = [];
-                    if ($role === 'ROL003' && $data['rows']) {
-                        $types = json_decode($db->scalar('SELECT cupos.etiquetas_panel(?,ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))',
-                            [$user->cod_usu, json_encode(array_column($data['rows'], 'cod_cit'), JSON_THROW_ON_ERROR)]), true, 512, JSON_THROW_ON_ERROR);
-                    } elseif (in_array($role, ['ROL002', 'ROL004'], true) && $data['rows']) {
-                        // Existing role-aware API; at most 500 same-day capacity labels, never direct cupos grants.
-                        $types = json_decode($db->scalar("SELECT labels FROM (WITH first AS MATERIALIZED (
-                            SELECT cupos.bandeja_panel(?,?::date,'Agendada',NULL,0,false) AS v
-                        ), pages AS (
-                            SELECT v FROM first UNION ALL
-                            SELECT cupos.bandeja_panel(?,?::date,'Agendada',NULL,n,false) FROM first,
-                                LATERAL generate_series(25,least((v->>'total')::integer,500)-1,25) n
-                        )
-                        SELECT COALESCE(jsonb_object_agg(r->>'cod_cit',r->>'tipo') FILTER (WHERE r->>'cod_cit' IS NOT NULL),'{}') AS labels
-                        FROM pages,LATERAL jsonb_array_elements(v->'filas') r) capacity_labels",
-                            [$user->cod_usu, $day, $user->cod_usu, $day]), true, 512, JSON_THROW_ON_ERROR);
-                    }
                     foreach ($data['rows'] as &$r) {
-                        $r['capacity_type'] = $types[$r['cod_cit']] ?? null;
+                        $r['capacity_type'] = $r['capacity_type'] ?? null;
                     } unset($r);
                     foreach ($data['rows'] as $r) {
                         $specialties[$r['cod_esp']] = $r['nombre_especialidad'];

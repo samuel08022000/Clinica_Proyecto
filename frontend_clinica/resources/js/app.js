@@ -1,3 +1,4 @@
+import './theme';
 import './administracion';
 import './dashboard';
 import './secretaria';

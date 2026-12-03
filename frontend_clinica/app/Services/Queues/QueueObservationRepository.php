@@ -64,39 +64,14 @@ final class QueueObservationRepository
             WHERE s.cod_med=? AND s.fecha=?::date
             ORDER BY s.hora_inicio,s.hora_fin,s.cod_slot
             SQL, [$doctor, $date, $doctor, $date]);
-        // Existing SECURITY DEFINER read API; never acquire direct grants on cupos tables.
-        $ready = (bool) $db->scalar("SELECT COALESCE(has_function_privilege(to_regprocedure('cupos.consultar_configuracion(text,text)'),'EXECUTE'),false)");
-        $config = $ready ? json_decode($db->scalar('SELECT cupos.consultar_configuracion(?,?)', [$actor, $doctor]), true, flags: JSON_THROW_ON_ERROR) : ['politica' => null, 'preventivos' => []];
+        $config = ['politica' => null, 'preventivos' => []];
         $extra = [];
-        $complete = $ready && count($appointments) <= 500;
-        if ($ready) {
-            for ($offset = 0; $offset < 500; $offset += 25) {
-                // Project only interval/authorization metadata; no patient identity or clinical reason leaves PostgreSQL.
-                $page = $db->selectOne(<<<'SQL'
-                    WITH page AS (SELECT cupos.bandeja_panel(?,?::date,NULL,?,?,false) AS payload)
-                    SELECT (payload->>'total')::integer AS total,
-                        COALESCE((SELECT jsonb_agg(jsonb_build_object('tipo',r->>'tipo','estado',r->>'estado',
-                            'especialidad',r->>'cod_esp','inicio',r->>'autorizado_inicio','fin',r->>'autorizado_fin'))
-                            FROM jsonb_array_elements(payload->'filas') r
-                            WHERE r->>'tipo'='Extraordinario' AND r->>'estado' IN ('Autorizada','Agendada')
-                              AND NOT EXISTS (SELECT 1 FROM public.citas c WHERE c.cod_cit=r->>'cod_cit'
-                                AND c.estado IN ('Cancelada','Reprogramada','No Asistió'))),'[]'::jsonb) AS intervalos
-                    FROM page
-                    SQL, [$actor, $date, $doctor, $offset]);
-                $extra = array_merge($extra, json_decode($page->intervalos, true, flags: JSON_THROW_ON_ERROR));
-                if ($offset + 25 >= (int) $page->total) {
-                    break;
-                }
-                if ($offset === 475) {
-                    $complete = false;
-                }
-            }
-        }
+        $complete = count($appointments) <= 500;
 
         $blocks = array_map(fn ($b) => (array) $b, $db->select('SELECT cod_med,fecha_bloqueo::text,hora_inicio::text,hora_fin::text FROM public.bloqueos_agenda WHERE cod_med=? AND fecha_bloqueo=?::date', [$doctor, $date]));
 
         return ['compatible' => true, 'duration' => (int) $profile->duration, 'appointments' => array_map(fn ($a) => (array) $a, array_slice($appointments, 0, 500)),
             'pending_referrals' => $referrals, 'blocks' => $blocks, 'slots' => array_map(fn ($s) => (array) $s, $slots), 'cupos' => $config,
-            'extraordinarios' => $extra, 'completo' => $complete, 'cupos_disponibles' => $ready];
+            'extraordinarios' => $extra, 'completo' => $complete, 'cupos_disponibles' => false];
     }
 }

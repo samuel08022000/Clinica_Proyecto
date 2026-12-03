@@ -83,6 +83,11 @@ class AppointmentNotificationService
         return $this->sendAppointmentNotice($code, 'Cita_En_Espera');
     }
 
+    public function sendDisplacementNotification(string $code): string
+    {
+        return $this->sendAppointmentNotice($code, 'Cita_Desplazada');
+    }
+
     private function sendAppointmentNotice(string $code, string $type): string
     {
         try {
@@ -243,6 +248,7 @@ class AppointmentNotificationService
                     && ($notice->canal_salida !== 'Email' || ! $pass->confirmada_tarde),
                 'Cita_En_Espera' => $notice->canal_salida === 'Web'
                     || ($pass && $pass->estado === 'En Espera' && ! $pass->atencion_iniciada),
+                'Cita_Desplazada' => $pass && ! in_array($pass->estado, ['Cancelada', 'Reprogramada'], true),
                 default => true,
             };
             if (! $vigente || ($notice->canal_salida === 'Email'

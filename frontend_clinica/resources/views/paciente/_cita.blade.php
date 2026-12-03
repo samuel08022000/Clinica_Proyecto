@@ -9,10 +9,15 @@
         <p class="pac-cita__doctor">{{ $cita['nombreMedico'] }}</p>
         @if ($cita['requiereReprogramacion'])
             <p class="pac-cita__motivo">Un cambio en la agenda del médico afectó esta cita. Contacta con la clínica para reprogramarla.</p>
+        @elseif (!empty($cita['fueDesplazadaPorEmergencia']))
+            <p class="pac-cita__motivo">{{ $cita['motivoReprogramacion'] }}. Tu pase QR sigue vigente.</p>
         @endif
     </div>
 
     <div class="pac-cita__side">
+        @if (!empty($cita['esEmergencia']))
+            <span class="pac-badge pac-badge--cancelada">Emergencia</span>
+        @endif
         <span data-appointment-state="{{ $cita['codCit'] }}" class="pac-badge pac-badge--{{ $cita['estadoClase'] }}">{{ $cita['estadoTexto'] }}</span>
 
         @unless (request()->routeIs('paciente.citas.show'))

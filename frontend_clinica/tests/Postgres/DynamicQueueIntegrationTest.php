@@ -134,7 +134,7 @@ final class DynamicQueueIntegrationTest extends TestCase
         $this->assertSame($before, $this->f->scalar("SELECT md5(string_agg(row_to_json(c)::text,'' ORDER BY cod_cit)) FROM citas c"));
         $this->assertSame($notifications, $this->f->scalar('SELECT count(*) FROM notificaciones'));
         $this->assertSame($audit, $this->f->scalar('SELECT count(*) FROM bitacora'));
-        $this->assertSame(27, (int) $this->f->scalar("SELECT count(*) FROM pg_tables WHERE schemaname IN('public','cupos')"));
+        $this->assertSame(24, (int) $this->f->scalar("SELECT count(*) FROM pg_tables WHERE schemaname='public'"));
     }
 
     public function test_inactive_profiles_expired_sessions_and_unauthenticated_requests_are_denied(): void

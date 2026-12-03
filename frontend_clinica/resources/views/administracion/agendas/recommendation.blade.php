@@ -5,7 +5,7 @@
         @php
             $base = $recommendation['baseline']; $plan = $recommendation['suggested'];
             $clock = fn ($minute) => sprintf('%02d:%02d', (int) floor($minute / 60), (int) floor(fmod($minute, 60)));
-            $names = ['consulta' => 'Consulta', 'recuperacion' => 'Recuperación sugerida', 'pausa' => 'Descanso registrado', 'bloqueo' => 'Bloqueo registrado', 'protegido' => 'Intervalo reservado', 'fragmento' => 'Tiempo sin asignar', 'extraordinario' => 'Cupo extraordinario autorizado'];
+            $names = ['consulta' => 'Consulta', 'recuperacion' => 'Recuperación sugerida', 'pausa' => 'Descanso registrado', 'bloqueo' => 'Bloqueo registrado', 'protegido' => 'Intervalo reservado', 'fragmento' => 'Tiempo sin asignar', 'extraordinario' => 'Horario extendido'];
         @endphp
         <p>{{ $recommendation['reason'] }} Basado en {{ $recommendation['sample'] }} atenciones válidas de {{ $recommendation['days'] }} días, para {{ $selectedSpecialty['name'] }}.</p>
         <p>{{ $recommendation['benefit'] }}</p>
@@ -22,7 +22,7 @@
                     <li data-kind="{{ $slot['type'] }}"><time>{{ $clock($slot['start']) }}–{{ $clock($slot['end']) }}</time><span>{{ $names[$slot['type']] ?? 'Intervalo reservado' }}</span></li>
                 @endforeach</ol></section>
             @endforeach</div>
-            <p class="a-agenda-recovery-note">Los márgenes de recuperación son sugerencias: todavía no están protegidos contra nuevas reservas. No sustituyen descansos, bloqueos ni cupos preventivos.</p>
+            <p class="a-agenda-recovery-note">Los márgenes de recuperación son sugerencias: todavía no están protegidos contra nuevas reservas. No sustituyen descansos ni bloqueos.</p>
         </details>
         <details class="a-agenda-conflicts"><summary>Revisar compatibilidad con las citas · {{ $plan['revision']['blocking_conflicts'] }} {{ $plan['revision']['blocking_conflicts'] === 1 ? 'conflicto' : 'conflictos' }}</summary>
             <p>{{ $plan['revision']['preserved_appointments'] }} {{ $plan['revision']['preserved_appointments'] === 1 ? 'cita vigente conserva' : 'citas vigentes conservan' }} su intervalo. La información corresponde a esta consulta; debe revisarse nuevamente antes de modificar horarios.</p>

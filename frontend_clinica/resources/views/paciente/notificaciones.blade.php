@@ -10,6 +10,7 @@
                     'Recordatorio_24h' => 'Recordatorio de cita',
                     'Cita_Cancelada' => 'Cita cancelada',
                     'Cita_Afectada' => 'Cambio en la agenda',
+                    'Cita_Desplazada' => 'Cambio de horario por emergencia',
                     default => str_replace('_', ' ', $aviso['tipo_alerta']),
                 } }}</h2>
                 @php($fechaAviso = \Illuminate\Support\Carbon::parse($aviso['creado_en'])->timezone('America/La_Paz')->locale('es'))

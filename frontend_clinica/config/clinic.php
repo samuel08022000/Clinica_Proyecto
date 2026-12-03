@@ -2,8 +2,8 @@
 
 return [
     'identity' => [
-        'name' => env('CLINIC_NAME', 'Clínica privada'),
-        'short_name' => env('CLINIC_SHORT_NAME', 'Clínica'),
+        'name' => env('CLINIC_NAME', 'SEDEMED'),
+        'short_name' => env('CLINIC_SHORT_NAME', 'SEDEMED'),
         'description' => env(
             'CLINIC_DESCRIPTION',
             'Atención médica y gestión de citas desde un portal claro y seguro.'
@@ -25,7 +25,6 @@ return [
 
     'features' => [
         'google_oauth' => env('CLINIC_GOOGLE_OAUTH_ENABLED', false),
-        'priority_slots' => env('CLINIC_PRIORITY_SLOTS_ENABLED', false),
         'google_client_id' => env('GOOGLE_CLIENT_ID'),
         'google_client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'google_redirect_uri' => env('GOOGLE_REDIRECT_URI', 'http://127.0.0.1:8000/auth/google/callback'),

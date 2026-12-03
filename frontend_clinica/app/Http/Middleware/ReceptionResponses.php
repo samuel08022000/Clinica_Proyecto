@@ -12,7 +12,7 @@ class ReceptionResponses
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if ($response->getStatusCode() === 503 && ! $request->routeIs('secretaria.cupos.*') && ! $response->isRedirection()) {
+        if ($response->getStatusCode() === 503 && ! $response->isRedirection()) {
             $message = 'No fue posible validar la sesión o consultar el servicio. Tu sesión se conserva. Reintenta en unos momentos.';
             $response = $request->expectsJson() ? response()->json(['message' => $message], 503) : self::error(503, $message);
         }
@@ -41,7 +41,7 @@ class ReceptionResponses
     public static function safeInput(Request $request): array
     {
         // An allow-list also excludes QR credentials smuggled into other forms.
-        return $request->only(['q', 'codPac', 'codEsp', 'codMed', 'fecha', 'desde', 'hasta', 'estado', 'page', 'size', 'motivo']);
+        return $request->only(['q', 'codPac', 'codEsp', 'codMed', 'fecha', 'horaInicio', 'desde', 'hasta', 'estado', 'page', 'size', 'motivo']);
     }
 
     public static function error(int $status, string $message): Response

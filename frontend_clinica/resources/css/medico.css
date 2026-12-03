@@ -1,125 +1,217 @@
-/* El módulo Médico conserva el framed-sheet y los tokens del workspace existente. */
-.medico-page .m-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* Módulo Médico: estilo AdminLTE clínico con tonos plomo neutros, bordes azulados y soporte claro/oscuro. */
+.medico-page .m-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: var(--space-3);
+    background: var(--surface-sheet);
+    border-top: 1px solid var(--border-subtle);
+}
 .medico-page .m-agenda-lead { margin-top: var(--space-2); }
 .medico-page .m-section-heading { display: flex; align-items: start; justify-content: space-between; gap: var(--space-4); }
 .medico-page .m-section-heading > div { min-width: 0; }
-.medico-page .m-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.medico-page .m-time { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .medico-page .m-date-filter .a-field { max-width: 16rem; }
 .medico-page .m-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .medico-page .m-single-details { grid-template-columns: minmax(0, 1fr); }
 .medico-page .m-write-form { margin-top: var(--space-5); }
-.medico-page .m-record-list { display: grid; gap: var(--space-1); }
-.medico-page .m-record-list > a { display: flex; min-height: 4rem; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3); border-radius: var(--radius-small); background: var(--slate-50); text-decoration: none; }
+
+.medico-page .m-record-list { display: grid; gap: var(--space-2); }
+.medico-page .m-record-list > a {
+    display: flex;
+    min-height: 4rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-blue);
+    border-left: 3px solid var(--brand-blue);
+    border-radius: var(--radius-small);
+    background: var(--surface-card);
+    text-decoration: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+.medico-page .m-record-list > a:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-strong);
+}
 .medico-page .m-record-list > a:hover strong { text-decoration: underline; }
 .medico-page .m-record-list span:first-child { min-width: 0; }
-.medico-page .m-record-list strong, .medico-page .m-record-list small { display: block; }
+.medico-page .m-record-list strong,
+.medico-page .m-record-list small { display: block; }
 .medico-page .m-record-list small { color: var(--muted); }
+
 .medico-page .m-analysis-request { margin-top: var(--space-4); max-width: 42rem; }
 .medico-page .m-analysis-card { display: grid; gap: var(--space-4); scroll-margin-top: var(--space-6); }
-.medico-page .m-result { padding: var(--space-4); border-radius: var(--radius-small); background: var(--active); }
+.medico-page .m-result {
+    padding: var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-small);
+    background: var(--surface-well);
+}
 .medico-page .m-result h3 { margin-bottom: var(--space-2); }
 .medico-page .m-result p { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .medico-page .m-analysis-actions { display: grid; gap: var(--space-3); }
-.medico-page .m-analysis-actions .a-state { padding: var(--space-3); border-radius: var(--radius-small); background: var(--active); }
+.medico-page .m-analysis-actions .a-state {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-small);
+    background: var(--surface-well);
+}
 .medico-page .m-analysis-actions .a-form { max-width: 52rem; }
+
+.medico-page .m-phone-header,
+.medico-page .m-bottom-nav { display: none; }
+
+.medico-page :is(.m-summary, .m-date-picker, .m-case-details) {
+    border: 1px solid var(--border-blue);
+    border-top: 3px solid var(--brand-blue);
+    border-radius: var(--radius-panel);
+    background: var(--surface-card);
+    overflow: hidden;
+}
+
+.medico-page :is(.m-summary, .m-date-picker, .m-case-details) > summary {
+    padding: .75rem 1rem;
+    min-height: 2.9rem;
+    background: var(--surface-card-header);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.medico-page .m-summary strong {
+    margin-inline-start: .75rem;
+    font-size: .875rem;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.medico-page .m-day-nav { display: flex; gap: .5rem; }
+.medico-page .m-day-nav a {
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    padding: .45rem 1rem;
+    background: var(--surface-card);
+    border: 1px solid var(--border-blue);
+    border-radius: var(--radius-small);
+    font-weight: 500;
+    text-decoration: none;
+}
+.medico-page .m-day-nav a:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.medico-page .m-date-filter,
+.medico-page .m-case-details .m-detail-grid { padding: 1rem; }
+.medico-page .m-agenda-heading { align-items: center; flex-direction: row; }
+.medico-page .m-agenda-heading a { min-height: 2.6rem; display: inline-flex; align-items: center; color: var(--brand-blue); font-weight: 600; text-decoration: underline; }
+
+.medico-page .m-consult {
+    background: var(--surface-card-header);
+    border: 1px solid var(--border-blue);
+    border-left: 4px solid var(--brand-blue);
+    border-top-width: 1px;
+}
+.medico-page .m-consult-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .75rem; }
+.medico-page .m-consult-heading h2 { font-variant-numeric: tabular-nums; font-size: 1.35rem; }
+.medico-page .m-consult-heading p { color: var(--muted); }
+.medico-page .m-consult > .a-help { margin-top: 1rem; }
 
 @media (max-width: 68.75rem) {
     .medico-page .m-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .medico-page .m-metrics > a:nth-child(even) { border-right: 0; }
-    .medico-page .m-metrics > a:nth-child(-n + 4) { border-bottom: 1px solid var(--border); }
 }
 
 @media (max-width: 40rem) {
-    .medico-page .m-metrics, .medico-page .m-detail-grid { grid-template-columns: minmax(0, 1fr); }
+    .medico-page .m-metrics,
+    .medico-page .m-detail-grid { grid-template-columns: minmax(0, 1fr); }
     .medico-page .m-section-heading { align-items: stretch; flex-direction: column; }
     .medico-page .m-date-filter .a-field { max-width: none; }
     .medico-page .m-record-list > a { align-items: flex-start; }
 }
 
 @media (max-width: 48rem), (max-height: 32rem) and (max-width: 58rem) {
-    .medico-page .m-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
-    .medico-page .m-metrics > a { display: block; padding: .75rem; border: 0; border-bottom: 1px solid var(--border); }
-    .medico-page .m-metrics > a:last-child { grid-column: 1 / -1; border: 0; }
+    .medico-page { --m-nav-height: 4rem; }
+    .medico-page .m-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .medico-page .m-metrics > a { display: block; padding: .75rem; }
+    .medico-page .m-metrics > a:last-child { grid-column: 1 / -1; }
     .medico-page .m-metrics dl { display: flex; flex-direction: column-reverse; align-items: start; gap: .2rem; }
-    .medico-page .m-metrics dd { font-size: 1.5rem; line-height: 1.2; }
-    .medico-page .m-metrics dt { font-size: .9375rem; }
+    .medico-page .m-metrics dd { font-size: 1.45rem; line-height: 1.2; }
+    .medico-page .m-metrics dt { font-size: .875rem; }
     .medico-page .m-metrics small { display: none; }
     .medico-page .m-metrics > a:last-child dl { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: .65rem; }
-    .medico-page .a-table-region { overflow: visible; }
+
+    .medico-page .a-table-region { overflow: visible; border: 0; background: transparent; }
     .medico-page .a-table { display: block; min-width: 0; }
     .medico-page .a-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .medico-page .a-table-hint { display: none; }
     .medico-page .a-table tbody { display: grid; gap: .75rem; }
-    .medico-page .a-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-panel); }
+    .medico-page .a-table tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem 1rem;
+        padding: 1rem;
+        background: var(--surface-card);
+        border: 1px solid var(--border-blue);
+        border-left: 3px solid var(--brand-blue);
+        border-radius: var(--radius-panel);
+    }
     .medico-page .a-table td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
     .medico-page .a-table td::before { display: block; content: attr(data-label); color: var(--muted); font-size: .8125rem; }
-    .medico-page .a-table td:last-child { grid-column: 1 / -1; border-top: 1px solid var(--border); }
+    .medico-page .a-table td:last-child { grid-column: 1 / -1; border-top: 1px solid var(--border-subtle); padding-top: .5rem; }
     .medico-page .a-table td:last-child::before { content: none; }
     .medico-page .a-table td:last-child a { display: flex; min-height: 2.75rem; align-items: center; font-weight: 600; }
     .medico-page .m-section-heading, .medico-page .m-date-filter { align-items: stretch; }
     .medico-page .m-date-filter .a-field { max-width: none; }
-}
 
-.medico-page .m-phone-header, .medico-page .m-bottom-nav { display: none; }
-.medico-page :is(.m-summary, .m-date-picker, .m-case-details) {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-}
-.medico-page :is(.m-summary, .m-date-picker, .m-case-details) > summary {
-    padding: .8rem 1rem;
-    min-height: 3rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-.medico-page .m-summary strong { margin-inline-start: .75rem; font-size: .9375rem; font-weight: 500; color: var(--muted); }
-.medico-page .m-summary .m-metrics { border-block-end: 0; }
-.medico-page .m-day-nav { display: flex; gap: .5rem; }
-.medico-page .m-day-nav a { display: grid; place-items: center; min-height: 3rem; padding: .5rem 1rem; border: 1px solid var(--control-border); border-radius: var(--radius-small); text-decoration: none; }
-.medico-page .m-day-nav a:hover { background: var(--active); }
-.medico-page .m-date-filter, .medico-page .m-case-details .m-detail-grid { padding: 0 1rem 1rem; }
-.medico-page .m-agenda-heading { align-items: center; flex-direction: row; }
-.medico-page .m-agenda-heading a { min-height: 2.75rem; display: inline-flex; align-items: center; color: var(--accent-strong); text-decoration: underline; }
-.medico-page .m-consult { background: var(--slate-50); }
-.medico-page .m-consult-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .75rem; }
-.medico-page .m-consult-heading h2 { font-variant-numeric: tabular-nums; }
-.medico-page .m-consult-heading p { color: var(--muted); }
-.medico-page .m-consult > .a-help { margin-top: 1rem; }
-
-@media (max-width: 48rem), (max-height: 32rem) and (max-width: 58rem) {
-    .medico-page { --m-nav-height: 4rem; }
     .medico-page .a-workspace { padding-bottom: calc(var(--m-nav-height) + env(safe-area-inset-bottom)); }
-    .medico-page .a-topbar { padding: .25rem 1rem; min-height: 3.5rem; border-bottom: 1px solid var(--border); }
-    .medico-page .a-topbar > :not(.m-phone-header) { display: none; }
-    .medico-page .m-phone-header { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-    .medico-page .m-phone-header .a-brand { line-height: 1.15; padding: .25rem 0; min-height: 2.75rem; }
-    .medico-page .m-phone-header .a-brand svg { width: 1.75rem; }
-    .medico-page .m-phone-header .a-brand small { font-size: .8125rem; }
+    .medico-page .a-topbar { padding: .35rem .85rem; min-height: 3.5rem; border-bottom: 2px solid var(--border-blue); }
+    .medico-page .a-topbar > :not(.m-phone-header):not(.a-topbar-tools) { display: none; }
+    .medico-page .a-topbar-tools .a-account,
+    .medico-page .a-topbar-tools .theme-toggle { display: none; }
+    .medico-page .m-phone-header { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .medico-page .m-phone-header .a-brand { line-height: 1.15; padding: .2rem 0; min-height: 2.5rem; }
+    .medico-page .m-phone-header .a-brand small { font-size: .75rem; }
     .medico-page .m-bottom-nav {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         position: fixed;
         inset: auto 0 0;
         z-index: 25;
-        background: var(--surface);
-        border-top: 1px solid var(--border);
+        background: var(--surface-card);
+        border-top: 2px solid var(--border-blue);
         padding: 0 max(.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.25rem, env(safe-area-inset-left));
     }
-    .medico-page .m-bottom-nav a { display: flex; flex-direction: column; gap: .3rem; align-items: center; justify-content: center; min-height: var(--m-nav-height); padding: .25rem .1rem; font-size: .75rem; line-height: 1.25; color: var(--muted); text-decoration: none; border-top: 3px solid transparent; }
-    .medico-page .m-bottom-nav [aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; background: var(--slate-50); }
-    .medico-page .a-sheet :is(a, summary, button, input, select, textarea, [id]) { scroll-margin-block-end: calc(var(--m-nav-height) + 1rem + env(safe-area-inset-bottom)); }
+    .medico-page .m-bottom-nav a {
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--m-nav-height);
+        padding: .25rem .1rem;
+        font-size: .75rem;
+        line-height: 1.25;
+        color: var(--muted);
+        text-decoration: none;
+        border-top: 3px solid transparent;
+    }
+    .medico-page .m-bottom-nav [aria-current] {
+        border-color: var(--brand-blue);
+        color: var(--ink);
+        font-weight: 600;
+        background: var(--surface-hover);
+    }
+    .medico-page .a-sheet :is(a, summary, button, input, select, textarea, [id]) {
+        scroll-margin-block-end: calc(var(--m-nav-height) + 1rem + env(safe-area-inset-bottom));
+    }
     .medico-page .a-canvas { gap: 1rem; }
     .medico-page .a-breadcrumb { flex-wrap: wrap; }
-    .medico-page .a-breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .medico-page .a-breadcrumb a { display: inline-flex; align-items: center; min-height: 2.5rem; }
     .medico-page .m-summary strong { display: block; margin-inline-start: 1rem; margin-top: .2rem; }
     .medico-page .m-day-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .medico-page .m-day-nav a { padding-inline: .25rem; }
     .medico-page .a-form .a-actions .a-button, .medico-page .m-consult-links .a-button { flex: 1 1 9rem; }
-    .medico-page .a-check, .medico-page .m-analysis-actions summary { min-height: 3rem; align-content: center; }
+    .medico-page .a-check, .medico-page .m-analysis-actions summary { min-height: 2.85rem; align-content: center; }
     .medico-page .m-record-list > a { flex-wrap: wrap; }
-    .medico-page .a-table .m-appointment { background: var(--surface); }
-    .medico-page .m-appointment .m-patient-name { grid-column: 1 / -1; grid-row: 1; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+    .medico-page .a-table .m-appointment { background: var(--surface-card); }
+    .medico-page .m-appointment .m-patient-name { grid-column: 1 / -1; grid-row: 1; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
     .medico-page .m-patient-name small { font-weight: 400; }
     .medico-page .m-appointment .m-patient-name::before { content: none; }
-    .medico-page .m-appointment td:last-child a { min-height: 3rem; }
+    .medico-page .m-appointment td:last-child a { min-height: 2.75rem; }
 }

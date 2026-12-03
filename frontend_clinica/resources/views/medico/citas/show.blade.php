@@ -11,8 +11,17 @@
                 <h2>{{ substr($appointment['horaInicio'], 0, 5) }} – {{ substr($appointment['horaFin'], 0, 5) }}</h2>
                 <p>{{ ucfirst(\Illuminate\Support\Carbon::parse($appointment['fecha'])->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY')) }}</p>
             </div>
-            <x-appointment-status :value="\App\Support\AppointmentPresentation::operationalState($appointment)" />
+            <div class="a-actions">
+                @if(!empty($appointment['esEmergencia']))<x-admin.badge value="Emergencia" />@endif
+                <x-appointment-status :value="\App\Support\AppointmentPresentation::operationalState($appointment)" />
+            </div>
         </div>
+        @if(!empty($appointment['esEmergencia']) && filled($appointment['motivoEmergencia'] ?? null))
+            <div class="r-emg-callout">
+                <strong>Atención de emergencia</strong>
+                <p>{{ $appointment['motivoEmergencia'] }}</p>
+            </div>
+        @endif
         @if($canStart)
             <x-admin.form :action="route('medico.citas.iniciar', $appointment['codCit'])" class="a-stack m-write-form">
                 <div class="a-actions"><x-admin.button>Iniciar atención</x-admin.button></div>

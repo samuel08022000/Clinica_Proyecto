@@ -1,7 +1,10 @@
 @extends('layouts.secretaria')
 @section('reception_title', 'Panel de Secretaría')
 @section('reception_content')
-    <x-admin.heading title="Panel de Secretaría" description="Recepción, reservas y llegadas en un mismo lugar."><x-admin.button :href="route('secretaria.reservas.create')"><x-admin.icon name="plus" />Nueva reserva</x-admin.button></x-admin.heading>
+    <x-admin.heading title="Panel de Secretaría" description="Recepción, reservas y llegadas en un mismo lugar.">
+        <x-admin.button variant="danger" :href="route('secretaria.emergencias.create')"><x-admin.icon name="emergency" />Registrar emergencia</x-admin.button>
+        <x-admin.button :href="route('secretaria.reservas.create')"><x-admin.icon name="plus" />Nueva reserva</x-admin.button>
+    </x-admin.heading>
     <section class="a-panel a-stack r-referral-notices" aria-labelledby="referral-notices-title">
         <h2 id="referral-notices-title" tabindex="-1"><x-admin.icon name="bell" /> Avisos de derivación</h2>
         <p class="a-help" data-referral-status role="status" hidden></p>
