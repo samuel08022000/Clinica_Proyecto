@@ -11,16 +11,17 @@ return [
     ],
 
     'contact' => [
-        'phone' => env('CLINIC_PHONE'),
-        'email' => env('CLINIC_EMAIL'),
-        'address' => env('CLINIC_ADDRESS'),
-        'city' => env('CLINIC_CITY'),
+        'phone' => env('CLINIC_PHONE') ?: '+591 78778387',
+        'whatsapp' => env('CLINIC_WHATSAPP') ?: '59178778387',
+        'email' => env('CLINIC_EMAIL') ?: env('MAIL_FROM_ADDRESS', 'clinicaprivada2027@gmail.com'),
+        'address' => env('CLINIC_ADDRESS') ?: 'Av. Arce, Zona Central',
+        'city' => env('CLINIC_CITY') ?: 'La Paz, Bolivia',
     ],
 
     'hours' => [
-        'weekdays' => env('CLINIC_HOURS_WEEKDAYS'),
-        'saturday' => env('CLINIC_HOURS_SATURDAY'),
-        'sunday' => env('CLINIC_HOURS_SUNDAY'),
+        'weekdays' => env('CLINIC_HOURS_WEEKDAYS') ?: '07:00 – 21:30',
+        'saturday' => env('CLINIC_HOURS_SATURDAY') ?: '07:00 – 21:30',
+        'sunday' => env('CLINIC_HOURS_SUNDAY') ?: '09:00 – 13:00',
     ],
 
     'features' => [

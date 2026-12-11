@@ -25,22 +25,59 @@ class AgendaController extends AdminController
         return $this->form($medico, $horario);
     }
 
+    private const DAY_LABELS = [
+        1 => 'Lunes',
+        2 => 'Martes',
+        3 => 'Miércoles',
+        4 => 'Jueves',
+        5 => 'Viernes',
+        6 => 'Sábado',
+        7 => 'Domingo',
+    ];
+
     private function form(string $medico, ?string $horario = null)
     {
         $doctor = $this->backend->request('GET', 'personal/medicos/'.$medico);
+        $schedules = $this->backend->request('GET', 'administracion/medicos/'.$medico.'/horarios');
         $record = [];
         if ($horario) {
-            $rows = $this->backend->request('GET', 'administracion/medicos/'.$medico.'/horarios');
-            $record = collect($rows)->firstWhere('codHor', $horario);
+            $record = collect($schedules)->firstWhere('codHor', $horario);
             abort_unless($record, 404);
         }
 
-        return view('administracion.agendas.form', compact('doctor', 'record'));
+        return view('administracion.agendas.form', [
+            'doctor' => $doctor,
+            'record' => $record,
+            'schedules' => $schedules,
+            'dayLabels' => self::DAY_LABELS,
+        ]);
     }
 
     public function store(HorarioRequest $request, string $medico)
     {
         $data = $request->validated();
+
+        if (isset($data['diasSemana']) && is_array($data['diasSemana'])) {
+            $days = array_values(array_unique(array_map('intval', $data['diasSemana'])));
+            sort($days);
+
+            $base = collect($data)->except(['diaSemana', 'diasSemana'])->all();
+
+            if (count($days) === 1) {
+                $base['diaSemana'] = $days[0];
+
+                return $this->save('POST', 'administracion/medicos/'.$medico.'/horarios', $base, 'administracion.agendas.index', ['medico' => $medico]);
+            }
+
+            $base['diasSemana'] = $days;
+            $this->backend->request('POST', 'administracion/medicos/'.$medico.'/horarios', $base);
+            $names = collect($days)->map(fn (int $day): string => self::DAY_LABELS[$day] ?? (string) $day)->join(', ');
+
+            return redirect()
+                ->route('administracion.agendas.index', ['medico' => $medico])
+                ->with('success', 'Se agregaron '.count($days).' horarios correctamente ('.$names.').');
+        }
+
         $data['diaSemana'] = (int) $data['diaSemana'];
 
         return $this->save('POST', 'administracion/medicos/'.$medico.'/horarios', $data, 'administracion.agendas.index', ['medico' => $medico]);

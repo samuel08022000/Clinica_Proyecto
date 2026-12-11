@@ -14,6 +14,7 @@
         </div>
     </section>
     <div class="r-quick-actions a-actions" aria-label="Operaciones frecuentes">
+        <x-admin.button variant="secondary" :href="route('secretaria.citas.index', ['modo' => 'calendario'])"><x-admin.icon name="calendar" />Abrir calendario de citas</x-admin.button>
         <x-admin.button variant="secondary" :href="route('secretaria.pacientes.index')">Buscar paciente</x-admin.button>
         <x-admin.button variant="secondary" :href="route('secretaria.checkin.index')">Registrar check-in</x-admin.button>
     </div>

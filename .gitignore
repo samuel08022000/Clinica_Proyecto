@@ -20,6 +20,8 @@ boost.json
 
 # Respaldos y exportaciones locales privadas
 .integration-backups/
+docker/postgres/seed/*.sql
+docker/postgres/seed/*.dump
 *.zip
 *.tar.gz
 *.dump
@@ -30,3 +32,6 @@ boost.json
 
 # Documento local excluido expresamente del repositorio
 EVALUACION PROCESUAL.pdf
+
+# Build local de Maven para el microservicio OCR Java
+ocr_service_java/target/

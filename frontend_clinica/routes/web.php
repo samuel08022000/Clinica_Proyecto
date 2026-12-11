@@ -11,6 +11,7 @@ use App\Http\Controllers\Administracion\PacienteController;
 use App\Http\Controllers\Administracion\SancionController;
 use App\Http\Controllers\Administracion\SecretariaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CiScannerController;
 use App\Http\Controllers\Medico\AgendaController as MedicoAgendaController;
 use App\Http\Controllers\Medico\AnalisisController as MedicoAnalisisController;
 use App\Http\Controllers\Medico\CitaController as MedicoCitaController;
@@ -80,6 +81,21 @@ Route::controller(AuthController::class)->group(function (): void {
 
 });
 
+Route::controller(CiScannerController::class)->prefix('ci-escaner')->name('ci-scanner.')->group(function (): void {
+    Route::post('/procesar', 'process')
+        ->middleware('throttle:20,1,ci-process:')
+        ->name('process');
+    Route::post('/confirmar', 'confirm')
+        ->middleware('throttle:20,1,ci-confirm:')
+        ->name('confirm');
+    Route::post('/verificar', 'verify')
+        ->middleware('throttle:15,1,ci-verify:')
+        ->name('verify');
+    Route::post('/reiniciar', 'reset')
+        ->middleware('throttle:30,1,ci-reset:')
+        ->name('reset');
+});
+
 Route::prefix('paciente')->name('paciente.')
     ->middleware([PatientResponses::class, 'rol:ROL001'])
     ->group(function (): void {
@@ -133,6 +149,7 @@ Route::prefix('secretaria')->name('secretaria.')
         Route::post('/emergencias', [EmergenciaController::class, 'store'])->name('emergencias.store');
         Route::get('/citas', [CitaController::class, 'index'])->name('citas.index');
         Route::get('/citas/{cita}', [CitaController::class, 'show'])->whereAlphaNumeric('cita')->name('citas.show');
+        Route::post('/citas/{cita}/confirmar-turno', [CitaController::class, 'confirmTurn'])->whereAlphaNumeric('cita')->middleware('throttle:30,1')->name('citas.confirmar-turno');
         Route::get('/checkin', [CheckinController::class, 'index'])->name('checkin.index');
         Route::post('/checkin', [CheckinController::class, 'store'])->name('checkin.store');
         Route::post('/checkin/validar', [CheckinController::class, 'preview'])->middleware('throttle:30,1')->name('checkin.preview');

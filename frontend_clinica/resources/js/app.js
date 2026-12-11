@@ -2,7 +2,9 @@ import './theme';
 import './administracion';
 import './dashboard';
 import './secretaria';
+import './secretaria-calendario';
 import './qr-checkin';
+import './ci-scanner';
 import './qr-resend';
 import './clinical-live';
 import './medico';
@@ -126,8 +128,475 @@ document.querySelectorAll('[data-password-toggle]').forEach((toggle) => {
     });
 });
 
+const setFieldError = (field, message) => {
+    const container = field.closest('.field');
+    const errorEl = container?.querySelector(`[data-field-error="${field.name}"]`) || container?.querySelector('.field__error');
+
+    field.setCustomValidity(message || '');
+
+    if (message) {
+        field.setAttribute('aria-invalid', 'true');
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+        }
+    } else {
+        field.removeAttribute('aria-invalid');
+        if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+        }
+    }
+};
+
+const validateRegistrationField = (field) => {
+    const raw = field.value ?? '';
+    const value = raw.trim();
+
+    if (field.hasAttribute('data-validate-ci')) {
+        if (!value) {
+            return 'Ingresa tu documento de identidad (CI).';
+        }
+        if (!/^[0-9]{7,8}$/.test(value)) {
+            return 'El CI debe tener entre 7 y 8 dígitos numéricos, sin letras ni espacios.';
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-fullname')) {
+        if (!value) {
+            return 'Ingresa tu nombre completo.';
+        }
+        const normalized = value.replace(/\s+/gu, ' ');
+        const words = normalized.split(' ').filter(Boolean);
+        if (words.length < 2) {
+            return 'Ingresa tu nombre y al menos un apellido.';
+        }
+        if (/(\p{L})\1{2,}/iu.test(normalized)) {
+            return 'El nombre completo no puede contener letras repetidas de forma inválida (como "aaa").';
+        }
+        for (const word of words) {
+            const lettersOnly = word.replace(/[^\p{L}]/gu, '');
+            if (lettersOnly.length < 2) {
+                return 'Cada nombre o apellido debe tener al menos 2 letras reales.';
+            }
+            const uniqueChars = new Set([...lettersOnly.toLowerCase()]);
+            if (uniqueChars.size < 2 || !/[aeiouáéíóúü]/iu.test(lettersOnly)) {
+                return 'Ingresa un nombre completo real, sin secuencias de letras sin sentido.';
+            }
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-adult-birth')) {
+        if (!value) {
+            return 'Ingresa tu fecha de nacimiento.';
+        }
+        const maxDate = field.dataset.maxDate || field.getAttribute('max') || '';
+        const minDate = field.dataset.minDate || field.getAttribute('min') || '';
+        if (maxDate && value > maxDate) {
+            return 'Debes ser mayor de 18 años para registrarte.';
+        }
+        if (minDate && value < minDate) {
+            return 'Ingresa una fecha de nacimiento válida.';
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-phone')) {
+        if (!value) {
+            return 'Ingresa tu número de teléfono.';
+        }
+        if (!/^[0-9]{8}$/.test(value)) {
+            return 'El teléfono debe tener exactamente 8 dígitos numéricos, sin letras ni espacios.';
+        }
+        if (/^(\d)\1{7}$/.test(value)) {
+            return 'Ingresa un número de teléfono real (no todos los dígitos iguales).';
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-city')) {
+        if (!value) {
+            return 'Ingresa tu ciudad de residencia.';
+        }
+        const normalized = value.replace(/\s+/gu, ' ');
+        if (normalized.length < 3) {
+            return 'Ingresa el nombre completo de tu ciudad de residencia.';
+        }
+        if (/(\p{L})\1{2,}/iu.test(normalized)) {
+            return 'Ingresa una ciudad de residencia válida, sin letras repetidas (como "aaaa").';
+        }
+        const words = normalized.split(' ').filter(Boolean);
+        for (const word of words) {
+            const lettersOnly = word.replace(/[^\p{L}]/gu, '');
+            if (lettersOnly.length < 2) {
+                return 'Ingresa un nombre de ciudad válido.';
+            }
+            const uniqueChars = new Set([...lettersOnly.toLowerCase()]);
+            if (uniqueChars.size < 2 || !/[aeiouáéíóúü]/iu.test(lettersOnly)) {
+                return 'Ingresa una ciudad de residencia real, sin secuencias de letras sin sentido.';
+            }
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-email')) {
+        if (!value) {
+            return 'Ingresa tu correo electrónico.';
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
+            return 'Ingresa un correo electrónico válido (ej. nombre@correo.com).';
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-password')) {
+        const pwd = field.value ?? '';
+        if (!pwd) {
+            return 'Ingresa una contraseña.';
+        }
+        if (pwd.length < 10) {
+            return 'La contraseña debe tener al menos 10 caracteres.';
+        }
+        if (pwd.length > 72) {
+            return 'La contraseña no puede superar los 72 caracteres.';
+        }
+        if (!/[A-Z]/.test(pwd) || !/[a-z]/.test(pwd) || !/[0-9]/.test(pwd)) {
+            return 'La contraseña debe incluir mayúsculas, minúsculas y números.';
+        }
+        return '';
+    }
+
+    if (field.hasAttribute('data-validate-password-confirm') || field.name === 'password_confirmation') {
+        const pwdConfirm = field.value ?? '';
+        const passwordInput = field.closest('form')?.querySelector('input[name="password"]');
+        if (!pwdConfirm) {
+            return 'Confirma tu contraseña.';
+        }
+        if (passwordInput && pwdConfirm !== passwordInput.value) {
+            return 'Las contraseñas no coinciden.';
+        }
+        return '';
+    }
+
+    field.setCustomValidity('');
+    if (!field.checkValidity()) {
+        return field.validationMessage || 'Revisa este campo.';
+    }
+
+    return '';
+};
+
+const showStepAlert = (scope, messages) => {
+    const alertBox = scope.querySelector('[data-step-alert]');
+    const alertMsg = alertBox?.querySelector('[data-step-alert-message]');
+    if (!alertBox || !alertMsg) {
+        return;
+    }
+
+    if (messages.length === 0) {
+        alertMsg.textContent = '';
+        alertBox.hidden = true;
+        return;
+    }
+
+    alertMsg.textContent = messages.length === 1
+        ? messages[0]
+        : `Corrige ${messages.length} campos antes de continuar: ${messages.join(' ')}`;
+    alertBox.hidden = false;
+};
+
+const validateScopeFields = (scope) => {
+    const fields = [...scope.querySelectorAll('input:not([disabled]):not([type="hidden"]):not([data-skip-step-validation])')];
+    const errors = [];
+    let firstInvalid = null;
+
+    fields.forEach((field) => {
+        const message = validateRegistrationField(field);
+        setFieldError(field, message);
+        if (message) {
+            errors.push(message);
+            if (!firstInvalid) {
+                firstInvalid = field;
+            }
+        }
+    });
+
+    showStepAlert(scope, errors);
+
+    return firstInvalid;
+};
+
+document.querySelectorAll('[data-registration-validation]').forEach((form) => {
+    const ciInput = form.querySelector('[data-validate-ci]');
+    if (ciInput) {
+        ciInput.addEventListener('keydown', (event) => {
+            if (event.ctrlKey || event.metaKey || event.altKey) {
+                return;
+            }
+            const allowedKeys = ['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'];
+            if (allowedKeys.includes(event.key)) {
+                return;
+            }
+            if (!/^[0-9]$/.test(event.key)) {
+                event.preventDefault();
+                setFieldError(ciInput, 'El CI solo acepta números (sin letras ni símbolos).');
+                return;
+            }
+            const hasSelection = (ciInput.selectionEnd ?? 0) > (ciInput.selectionStart ?? 0);
+            if (ciInput.value.length >= 8 && !hasSelection) {
+                event.preventDefault();
+                setFieldError(ciInput, 'El CI solo puede tener máximo 8 dígitos.');
+            }
+        });
+
+        ciInput.addEventListener('input', () => {
+            const original = ciInput.value;
+            const digitsOnly = original.replace(/\D/g, '');
+            const hadInvalidChars = digitsOnly.length !== original.length;
+            const exceededLength = digitsOnly.length > 8;
+            const cleaned = digitsOnly.slice(0, 8);
+
+            if (cleaned !== original) {
+                ciInput.value = cleaned;
+            }
+
+            if (hadInvalidChars) {
+                setFieldError(ciInput, 'El CI solo acepta números (sin letras ni símbolos).');
+            } else if (exceededLength) {
+                setFieldError(ciInput, 'El CI solo puede tener máximo 8 dígitos.');
+            } else if (cleaned.length >= 7 && cleaned.length <= 8) {
+                setFieldError(ciInput, '');
+                showStepAlert(ciInput.closest('[data-step-panel]') || form, []);
+            } else if (ciInput.getAttribute('aria-invalid') === 'true') {
+                setFieldError(ciInput, validateRegistrationField(ciInput));
+            }
+        });
+
+        ciInput.addEventListener('blur', () => {
+            setFieldError(ciInput, validateRegistrationField(ciInput));
+        });
+    }
+
+    const nameInput = form.querySelector('[data-validate-fullname]');
+    if (nameInput) {
+        nameInput.addEventListener('input', () => {
+            const original = nameInput.value;
+            const cleaned = original
+                .replace(/[^\p{L}\s.'-]/gu, '')
+                .replace(/^\s+/u, '')
+                .replace(/\s{2,}/gu, ' ');
+
+            if (cleaned !== original) {
+                nameInput.value = cleaned;
+                setFieldError(nameInput, 'El nombre completo solo puede contener letras y espacios.');
+                return;
+            }
+
+            if (nameInput.getAttribute('aria-invalid') === 'true') {
+                const msg = validateRegistrationField(nameInput);
+                setFieldError(nameInput, msg);
+                if (!msg) {
+                    showStepAlert(nameInput.closest('[data-step-panel]') || form, []);
+                }
+            }
+        });
+
+        nameInput.addEventListener('blur', () => {
+            setFieldError(nameInput, validateRegistrationField(nameInput));
+        });
+    }
+
+    const birthInput = form.querySelector('[data-validate-adult-birth]');
+    if (birthInput) {
+        const checkBirth = () => {
+            const msg = validateRegistrationField(birthInput);
+            setFieldError(birthInput, msg);
+            if (!msg) {
+                showStepAlert(birthInput.closest('[data-step-panel]') || form, []);
+            }
+        };
+        birthInput.addEventListener('change', checkBirth);
+        birthInput.addEventListener('blur', checkBirth);
+    }
+
+    const phoneInput = form.querySelector('[data-validate-phone]');
+    if (phoneInput) {
+        phoneInput.addEventListener('keydown', (event) => {
+            if (event.ctrlKey || event.metaKey || event.altKey) {
+                return;
+            }
+            const allowedKeys = ['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'];
+            if (allowedKeys.includes(event.key)) {
+                return;
+            }
+            if (!/^[0-9]$/.test(event.key)) {
+                event.preventDefault();
+                setFieldError(phoneInput, 'El teléfono solo acepta números (sin letras ni símbolos).');
+                return;
+            }
+            const hasSelection = (phoneInput.selectionEnd ?? 0) > (phoneInput.selectionStart ?? 0);
+            if (phoneInput.value.length >= 8 && !hasSelection) {
+                event.preventDefault();
+                setFieldError(phoneInput, 'El teléfono solo puede tener máximo 8 dígitos.');
+            }
+        });
+
+        phoneInput.addEventListener('input', () => {
+            const original = phoneInput.value;
+            const digitsOnly = original.replace(/\D/g, '');
+            const hadInvalidChars = digitsOnly.length !== original.length;
+            const exceededLength = digitsOnly.length > 8;
+            const cleaned = digitsOnly.slice(0, 8);
+
+            if (cleaned !== original) {
+                phoneInput.value = cleaned;
+            }
+
+            if (hadInvalidChars) {
+                setFieldError(phoneInput, 'El teléfono solo acepta números (sin letras ni símbolos).');
+            } else if (exceededLength) {
+                setFieldError(phoneInput, 'El teléfono solo puede tener máximo 8 dígitos.');
+            } else {
+                const msg = validateRegistrationField(phoneInput);
+                if (!msg) {
+                    setFieldError(phoneInput, '');
+                    showStepAlert(phoneInput.closest('[data-step-panel]') || form, []);
+                } else if (phoneInput.getAttribute('aria-invalid') === 'true' || cleaned.length === 8) {
+                    setFieldError(phoneInput, msg);
+                }
+            }
+        });
+
+        phoneInput.addEventListener('blur', () => {
+            setFieldError(phoneInput, validateRegistrationField(phoneInput));
+        });
+    }
+
+    const cityInput = form.querySelector('[data-validate-city]');
+    if (cityInput) {
+        cityInput.addEventListener('input', () => {
+            const original = cityInput.value;
+            const cleaned = original
+                .replace(/[^\p{L}\s.'-]/gu, '')
+                .replace(/^\s+/u, '')
+                .replace(/\s{2,}/gu, ' ');
+
+            if (cleaned !== original) {
+                cityInput.value = cleaned;
+                setFieldError(cityInput, 'La ciudad de residencia solo puede contener letras y espacios.');
+                return;
+            }
+
+            if (cityInput.getAttribute('aria-invalid') === 'true') {
+                const msg = validateRegistrationField(cityInput);
+                setFieldError(cityInput, msg);
+                if (!msg) {
+                    showStepAlert(cityInput.closest('[data-step-panel]') || form, []);
+                }
+            }
+        });
+
+        cityInput.addEventListener('blur', () => {
+            setFieldError(cityInput, validateRegistrationField(cityInput));
+        });
+    }
+
+    const emailInput = form.querySelector('[data-validate-email]');
+    if (emailInput) {
+        emailInput.addEventListener('input', () => {
+            if (emailInput.getAttribute('aria-invalid') === 'true') {
+                const msg = validateRegistrationField(emailInput);
+                setFieldError(emailInput, msg);
+                if (!msg) {
+                    showStepAlert(emailInput.closest('[data-step-panel]') || form, []);
+                }
+            }
+        });
+        emailInput.addEventListener('blur', () => {
+            setFieldError(emailInput, validateRegistrationField(emailInput));
+        });
+    }
+
+    const passwordInput = form.querySelector('[data-validate-password]');
+    const passwordConfirmInput = form.querySelector('[data-validate-password-confirm]');
+    if (passwordInput) {
+        const checkPasswords = () => {
+            const msg = validateRegistrationField(passwordInput);
+            setFieldError(passwordInput, msg);
+            if (passwordConfirmInput && passwordConfirmInput.value !== '') {
+                setFieldError(passwordConfirmInput, validateRegistrationField(passwordConfirmInput));
+            }
+            if (!msg && (!passwordConfirmInput || !validateRegistrationField(passwordConfirmInput))) {
+                showStepAlert(passwordInput.closest('[data-step-panel]') || form, []);
+            }
+        };
+        passwordInput.addEventListener('blur', checkPasswords);
+        passwordInput.addEventListener('input', () => {
+            if (passwordInput.getAttribute('aria-invalid') === 'true') {
+                checkPasswords();
+            }
+        });
+    }
+    if (passwordConfirmInput) {
+        const checkConfirm = () => {
+            const msg = validateRegistrationField(passwordConfirmInput);
+            setFieldError(passwordConfirmInput, msg);
+            if (!msg) {
+                showStepAlert(passwordConfirmInput.closest('[data-step-panel]') || form, []);
+            }
+        };
+        passwordConfirmInput.addEventListener('blur', checkConfirm);
+        passwordConfirmInput.addEventListener('input', () => {
+            if (passwordConfirmInput.getAttribute('aria-invalid') === 'true') {
+                checkConfirm();
+            }
+        });
+    }
+
+    if (!form.hasAttribute('data-multistep-form')) {
+        form.addEventListener('submit', (event) => {
+            const firstInvalid = validateScopeFields(form);
+            if (firstInvalid) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                firstInvalid.focus();
+            }
+        }, true);
+    }
+});
+
 document.querySelectorAll('[data-submit-form]').forEach((form) => {
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (event) => {
+        if (form.hasAttribute('data-registration-validation')) {
+            const firstInvalid = validateScopeFields(form);
+            if (firstInvalid) {
+                event.preventDefault();
+                firstInvalid.focus();
+                return;
+            }
+        }
+
+        const ciScanner = form.querySelector('[data-ci-scanner]');
+        if (ciScanner && ciScanner.dataset.ciVerified !== 'true') {
+            event.preventDefault();
+            const scannerPanel = ciScanner.closest('[data-step-panel]');
+            if (scannerPanel && scannerPanel.hidden) {
+                form.querySelector('[data-step-panel]:not([hidden]) [data-step-next]')?.click();
+                return;
+            }
+            const alertBox = ciScanner.querySelector('[data-ci-alert]');
+            const alertText = ciScanner.querySelector('[data-ci-alert-text]');
+            if (alertBox && alertText) {
+                alertText.textContent = 'Debes capturar el anverso, el reverso y tu selfie en vivo y aprobar la verificación de autenticidad antes de continuar. Si algo falló, pulsa «Reiniciar escaneo».';
+                alertBox.hidden = false;
+            }
+            const resetOrConfirm = ciScanner.querySelector('[data-ci-reset-inline]') || ciScanner.querySelector('[data-ci-confirm]');
+            resetOrConfirm?.focus();
+            return;
+        }
+
         const button = form.querySelector('[data-submit-button]');
         const label = form.querySelector('[data-button-label]');
 
@@ -175,14 +644,31 @@ if (multistepForm) {
         panels[activeStep]?.querySelector('input:not([disabled])')?.focus({ preventScroll: true });
     };
 
+    const serverErrorStep = panels.findIndex((panel) => panel.hasAttribute('data-server-step-error') || panel.querySelector('[aria-invalid="true"]'));
+    if (serverErrorStep > 0) {
+        updateStep(serverErrorStep);
+    }
+
     multistepForm.querySelectorAll('[data-step-next]').forEach((button) => {
         button.addEventListener('click', () => {
-            const fields = [...panels[activeStep].querySelectorAll('input:not([disabled])')];
-            const invalidField = fields.find((field) => !field.checkValidity());
+            const currentPanel = panels[activeStep];
+            const invalidField = validateScopeFields(currentPanel);
 
             if (invalidField) {
-                invalidField.reportValidity();
                 invalidField.focus();
+                return;
+            }
+
+            const ciScanner = currentPanel.querySelector('[data-ci-scanner]');
+            if (ciScanner && ciScanner.dataset.ciVerified !== 'true') {
+                const alertBox = ciScanner.querySelector('[data-ci-alert]');
+                const alertText = ciScanner.querySelector('[data-ci-alert-text]');
+                if (alertBox && alertText) {
+                    alertText.textContent = 'Debes capturar el anverso, el reverso y tu selfie en vivo y aprobar la verificación de autenticidad antes de continuar. Si algo falló, pulsa «Reiniciar escaneo».';
+                    alertBox.hidden = false;
+                }
+                const resetOrConfirm = ciScanner.querySelector('[data-ci-reset-inline]') || ciScanner.querySelector('[data-ci-confirm]');
+                resetOrConfirm?.focus();
                 return;
             }
 

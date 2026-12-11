@@ -1,0 +1,524 @@
+/* ==========================================================================
+   Escáner de Carnet de Identidad (CI) y Selfie — Responsivo y claro/oscuro
+   ========================================================================== */
+
+.ci-scanner {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+/* Selector de pasos de captura: Anverso, Reverso y Selfie */
+.ci-sides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.ci-sides--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ci-side-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.65rem 0.75rem;
+    border: 1.5px solid var(--border-subtle);
+    border-radius: 0.55rem;
+    background: var(--surface-well);
+    color: var(--ink);
+    text-align: left;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ci-side-tab:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+}
+
+.ci-side-tab.is-active {
+    border-color: var(--brand-blue);
+    background: var(--brand-blue-soft);
+}
+
+.ci-side-tab.is-captured {
+    border-color: var(--success-border);
+    background: var(--success-surface);
+}
+
+.ci-side-tab__step {
+    display: grid;
+    width: 1.65rem;
+    height: 1.65rem;
+    place-items: center;
+    flex: none;
+    border-radius: 50%;
+    background: var(--surface-card);
+    border: 1px solid var(--border-blue);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.ci-side-tab.is-active .ci-side-tab__step {
+    background: var(--brand-blue-fill);
+    border-color: var(--brand-blue-strong);
+    color: #ffffff;
+}
+
+.ci-side-tab.is-captured .ci-side-tab__step {
+    background: var(--success);
+    border-color: var(--success);
+    color: #ffffff;
+}
+
+.ci-side-tab__text {
+    display: grid;
+    line-height: 1.2;
+    min-width: 0;
+}
+
+.ci-side-tab__text strong {
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.ci-side-tab__text small {
+    font-size: 0.72rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ci-side-tab.is-captured .ci-side-tab__text small {
+    color: var(--success);
+    font-weight: 600;
+}
+
+/* Miniaturas en memoria de las 3 capturas */
+.ci-previews {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.ci-previews--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ci-preview-card {
+    display: grid;
+    gap: 0.45rem;
+    padding: 0.55rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.55rem;
+    background: var(--surface-well);
+}
+
+.ci-preview-card.is-captured {
+    border-color: var(--success-border);
+}
+
+.ci-preview-card__thumb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1.586;
+    overflow: hidden;
+    border: 1px dashed var(--border-blue);
+    border-radius: 0.4rem;
+    background: var(--surface-input);
+    color: var(--muted);
+    font-size: 0.76rem;
+}
+
+.ci-preview-card__thumb--selfie {
+    aspect-ratio: 1.586;
+}
+
+.ci-preview-card.is-captured .ci-preview-card__thumb {
+    border-style: solid;
+    border-color: var(--success-border);
+}
+
+.ci-preview-card__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ci-preview-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+}
+
+.ci-preview-card__meta strong {
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.ci-retake-btn {
+    min-height: auto;
+    font-size: 0.74rem;
+}
+
+.ci-retake-btn[hidden] {
+    display: none;
+}
+
+.ci-camera {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    min-height: 15rem;
+    max-height: 24rem;
+    overflow: hidden;
+    border: 1.5px solid var(--border-blue);
+    border-radius: 0.75rem;
+    background: #0b1622;
+    color: #f1f6fa;
+}
+
+.ci-camera__video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ci-camera__video.is-mirrored {
+    transform: scaleX(-1);
+}
+
+.ci-camera__placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 1.25rem;
+    text-align: center;
+    background: rgb(11 22 34 / 0.92);
+    color: #d8e5f2;
+}
+
+.ci-camera__placeholder[hidden] {
+    display: none;
+}
+
+.ci-camera__placeholder svg {
+    width: 2.5rem;
+    height: 2.5rem;
+    fill: none;
+    stroke: #4ade80;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ci-camera__placeholder strong {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.ci-camera__placeholder span {
+    max-width: 36ch;
+    font-size: var(--step-small);
+    color: #b7cadc;
+}
+
+/* Marco guía con proporción exacta de CI (1.586), borde punteado verde y fondo semitransparente */
+.ci-camera__overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(0.9rem, 3.5vw, 1.75rem);
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.ci-camera__guide {
+    position: relative;
+    width: min(86%, 23rem);
+    aspect-ratio: 1.586;
+    border: 2.5px dashed #22c55e;
+    border-radius: 0.65rem;
+    box-shadow: 0 0 0 9999px rgb(6 14 24 / 0.62);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 0.5rem;
+    transition: border-color var(--transition-fast), border-radius var(--transition-fast), width var(--transition-fast);
+}
+
+/* Marco ovalado para la selfie en vivo (Nivel 2) */
+.ci-camera__guide.ci-camera__guide--selfie {
+    width: min(56%, 13.5rem);
+    aspect-ratio: 3 / 4;
+    border-radius: 50%;
+    padding-bottom: 0.75rem;
+}
+
+.ci-camera[data-state='processing'] .ci-camera__guide {
+    border-color: #facc15;
+}
+
+.ci-camera__guide-label {
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: rgb(6 14 24 / 0.8);
+    color: #dcfce7;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-align: center;
+}
+
+.ci-camera__badge {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 3;
+    padding: 0.3rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid rgb(255 255 255 / 0.22);
+    background: rgb(16 33 52 / 0.88);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.ci-camera[data-state='active'] .ci-camera__badge {
+    background: #15803d;
+    border-color: #4ade80;
+}
+
+.ci-camera[data-state='processing'] .ci-camera__badge {
+    background: #92400e;
+    border-color: #fbbf24;
+}
+
+.ci-camera__loading {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    text-align: center;
+    background: rgb(6 14 24 / 0.82);
+    color: #f8fafc;
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.ci-camera__loading[hidden] {
+    display: none;
+}
+
+.ci-spinner {
+    width: 2rem;
+    height: 2rem;
+    border: 3px solid rgb(255 255 255 / 0.25);
+    border-top-color: #4ade80;
+    border-radius: 50%;
+    animation: spin 0.75s linear infinite;
+}
+
+.ci-camera__controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.ci-camera__controls .button {
+    flex: 1 1 8.5rem;
+    min-height: 2.85rem;
+}
+
+.ci-reset-btn {
+    border-color: var(--warning-border);
+    color: var(--warning);
+}
+
+.ci-scanner__status {
+    margin: 0;
+    font-size: var(--step-small);
+    color: var(--muted);
+}
+
+.ci-alert-box__body {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.ci-alert-box__actions {
+    margin-top: 0.25rem;
+}
+
+.ci-reset-inline-btn {
+    min-height: 2.45rem;
+    padding: 0.45rem 0.9rem;
+    font-size: var(--step-small);
+    font-weight: 600;
+}
+
+/* Panel detallado de verificación Nivel 1 + Nivel 2 */
+.ci-checks {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--border-blue);
+    border-radius: 0.6rem;
+    background: var(--surface-card);
+}
+
+.ci-checks[hidden] {
+    display: none;
+}
+
+.ci-checks__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.ci-checks__header h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.ci-checks__score {
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-blue);
+    background: var(--surface-well);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.ci-checks__list {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ci-check-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: var(--step-small);
+    color: var(--ink);
+}
+
+.ci-check-item__mark {
+    display: inline-grid;
+    width: 1.3rem;
+    height: 1.3rem;
+    place-items: center;
+    flex: none;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.ci-check-item--pass .ci-check-item__mark {
+    background: var(--success-surface);
+    border: 1px solid var(--success-border);
+    color: var(--success);
+}
+
+.ci-check-item--fail .ci-check-item__mark {
+    background: var(--error-surface);
+    border: 1px solid var(--error-border);
+    color: var(--error);
+}
+
+.ci-check-item--info .ci-check-item__mark {
+    background: var(--info-surface);
+    border: 1px solid var(--info-border);
+    color: var(--info);
+}
+
+.ci-verify-box {
+    display: grid;
+    gap: 1rem;
+    padding: 1.1rem;
+    border: 1px solid var(--border-blue);
+    border-radius: 0.6rem;
+    background: var(--surface-well);
+}
+
+.ci-verify-box__head h3 {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.ci-verify-box__head p {
+    margin-top: 0.25rem;
+    font-size: var(--step-small);
+    color: var(--muted);
+}
+
+.ci-verify-box__actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+@media (max-width: 40rem) {
+    .ci-sides--three {
+        grid-template-columns: 1fr;
+    }
+
+    .ci-previews--three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.45rem;
+    }
+}
+
+@media (max-width: 34rem) {
+    .ci-camera {
+        aspect-ratio: 3 / 4;
+        max-height: 21rem;
+    }
+
+    .ci-camera__guide {
+        width: 92%;
+    }
+
+    .ci-camera__guide.ci-camera__guide--selfie {
+        width: 72%;
+    }
+
+    .ci-camera__controls {
+        flex-direction: column;
+    }
+
+    .ci-verify-box__actions .button {
+        width: 100%;
+    }
+}

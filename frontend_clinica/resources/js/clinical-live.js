@@ -13,6 +13,7 @@ if (liveContent || noticeSources.length || refreshQueue) {
     let refreshOnResume = false;
     const canRefresh = () => !document.hidden
         && liveContent
+        && !document.querySelector('dialog[open]')
         && !liveContent.contains(document.activeElement)
         && !document.querySelector('form[data-clinical-dirty]');
 
@@ -42,6 +43,7 @@ if (liveContent || noticeSources.length || refreshQueue) {
                 } else {
                     liveContent.innerHTML = next.innerHTML;
                 }
+                document.dispatchEvent(new CustomEvent('clinical-content-updated'));
                 const status = document.querySelector('[data-clinical-live-status]');
                 if (status) {
                     status.hidden = false;

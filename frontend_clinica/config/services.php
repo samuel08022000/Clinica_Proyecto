@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'ci_ocr' => [
+        'url' => env('CI_OCR_SERVICE_URL', ''),
+        'key' => env('CI_OCR_SERVICE_KEY', ''),
+        'timeout' => (int) env('CI_OCR_SERVICE_TIMEOUT', 35),
+    ],
+
 ];

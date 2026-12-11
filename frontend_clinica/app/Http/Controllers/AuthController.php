@@ -85,16 +85,38 @@ final class AuthController extends Controller
 
     public function showRegistration(): View
     {
-        return view('auth.register', ['registrationAvailable' => true, 'otpAvailable' => true, 'googleEnabled' => $this->google->available()]);
+        return view('auth.register', [
+            'registrationAvailable' => true,
+            'otpAvailable' => true,
+            'googleEnabled' => $this->google->available(),
+            'maxAdultBirthDate' => $this->adultCutoffDate(),
+            'minBirthDate' => $this->oldestBirthDate(),
+        ]);
     }
 
     public function register(Request $request): RedirectResponse
     {
-        $request->validate($this->registrationRules());
+        $request->validate($this->registrationRules(), $this->registrationMessages());
+
+        if ($request->boolean('require_ci_verification')) {
+            $confirmed = $request->session()->get('ci_scanner_confirmed');
+            $expectedCi = trim((string) $request->input('ci'));
+
+            if (! is_array($confirmed)
+                || ($confirmed['aprobado'] ?? false) !== true
+                || ($confirmed['ci_numerico'] ?? '') !== $expectedCi) {
+                return back()->withInput($request->except(['password', 'password_confirmation']))
+                    ->withErrors([
+                        'ci_verification' => 'Debes completar y aprobar la verificación de tu CI (anverso, reverso y selfie) antes de crear la cuenta.',
+                    ]);
+            }
+        }
+
         try {
             $verification = $this->registration->register($request->only([
                 'ci', 'nombre_completo', 'fecha_nacimiento', 'telefono', 'email', 'ciudad_residencia', 'password',
             ]));
+            $request->session()->forget(['ci_scanner_confirmed', 'ci_scanner_sides']);
             $this->storeVerificationChallenge($request, $verification);
 
             return redirect()->route('verification.email')->with('success', $this->verificationIssuedMessage());
@@ -243,20 +265,47 @@ final class AuthController extends Controller
             return redirect()->route('register')->withErrors(['registration' => 'La continuación del registro con Google expiró.']);
         }
 
-        return view('auth.google-register', ['googleName' => $request->session()->get('google_registration_name'),
-            'googleEmail' => $request->session()->get('google_registration_email')]);
+        return view('auth.google-register', [
+            'googleName' => $request->session()->get('google_registration_name'),
+            'googleEmail' => $request->session()->get('google_registration_email'),
+            'maxAdultBirthDate' => $this->adultCutoffDate(),
+            'minBirthDate' => $this->oldestBirthDate(),
+        ]);
     }
 
     public function completeGoogleRegistration(Request $request): RedirectResponse
     {
-        $valid = $request->validate(['ci' => ['required', 'string', 'min:4', 'max:30'],
-            'fecha_nacimiento' => ['required', 'date', 'before_or_equal:'.$this->clinicalToday()],
-            'telefono' => ['required', 'string', 'max:25', 'regex:/^\+?[0-9 ()-]{8,25}$/'],
-            'ciudad_residencia' => ['required', 'string', 'min:3', 'max:100']]);
+        $valid = $request->validate([
+            'ci' => ['required', 'string', 'regex:/^[0-9]{7,8}$/'],
+            'fecha_nacimiento' => ['required', 'date', 'before_or_equal:'.$this->adultCutoffDate(), 'after_or_equal:'.$this->oldestBirthDate()],
+            'telefono' => ['required', 'string', 'regex:/^[0-9]{8}$/', 'not_regex:/^(\d)\1{7}$/'],
+            'ciudad_residencia' => $this->cityRules(),
+        ], $this->registrationMessages());
+
+        if ($request->boolean('require_ci_verification')) {
+            $confirmed = $request->session()->get('ci_scanner_confirmed');
+            $expectedCi = trim((string) $request->input('ci'));
+
+            if (! is_array($confirmed)
+                || ($confirmed['aprobado'] ?? false) !== true
+                || ($confirmed['ci_numerico'] ?? '') !== $expectedCi) {
+                return back()->withInput()
+                    ->withErrors([
+                        'ci_verification' => 'Debes completar y aprobar la verificación de tu CI (anverso, reverso y selfie) antes de crear la cuenta.',
+                    ]);
+            }
+        }
+
         $token = (string) $request->session()->get('google_registration_token', '');
         try {
             $result = $this->google->register($request, $token, $valid);
-            $request->session()->forget(['google_registration_token', 'google_registration_name', 'google_registration_email']);
+            $request->session()->forget([
+                'google_registration_token',
+                'google_registration_name',
+                'google_registration_email',
+                'ci_scanner_confirmed',
+                'ci_scanner_sides',
+            ]);
             if ($result['status'] === 'EMAIL_VERIFICATION_REQUIRED') {
                 $this->storeVerificationChallenge($request, $result['verification']);
 
@@ -334,12 +383,128 @@ final class AuthController extends Controller
 
     private function registrationRules(): array
     {
-        return ['ci' => ['required', 'string', 'min:4', 'max:30'],
-            'nombre_completo' => ['required', 'string', 'min:3', 'max:150', "regex:/^[\pL][\pL .'\-]{1,148}[\pL.]$/u"],
-            'fecha_nacimiento' => ['required', 'date', 'before_or_equal:'.$this->clinicalToday()],
-            'telefono' => ['required', 'string', 'max:25', 'regex:/^\+?[0-9 ()-]{8,25}$/'],
-            'email' => ['required', 'email:rfc', 'max:254'], 'ciudad_residencia' => ['required', 'string', 'min:3', 'max:100'],
-            'password' => ['required', 'confirmed', 'max:72', Password::min(10)->letters()->mixedCase()->numbers()]];
+        return [
+            'ci' => ['required', 'string', 'regex:/^[0-9]{7,8}$/'],
+            'nombre_completo' => [
+                'required',
+                'string',
+                'min:5',
+                'max:150',
+                "regex:/^[\pL][\pL .'\-]{3,148}[\pL.]$/u",
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value)) {
+                        return;
+                    }
+                    $normalized = trim((string) preg_replace('/\s+/u', ' ', $value));
+                    $words = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if (count($words) < 2) {
+                        $fail('Ingresa tu nombre y al menos un apellido.');
+
+                        return;
+                    }
+                    if (preg_match('/(\pL)\1{2,}/iu', $normalized)) {
+                        $fail('El nombre completo no puede contener letras repetidas de forma inválida (como "aaa").');
+
+                        return;
+                    }
+                    foreach ($words as $word) {
+                        $lettersOnly = (string) preg_replace('/[^\pL]/u', '', $word);
+                        if (mb_strlen($lettersOnly) < 2) {
+                            $fail('Cada nombre o apellido debe tener al menos 2 letras reales.');
+
+                            return;
+                        }
+                        $chars = preg_split('//u', mb_strtolower($lettersOnly), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                        if (count(array_unique($chars)) < 2 || ! preg_match('/[aeiouáéíóúü]/iu', $lettersOnly)) {
+                            $fail('Ingresa un nombre completo real, sin secuencias de letras sin sentido.');
+
+                            return;
+                        }
+                    }
+                },
+            ],
+            'fecha_nacimiento' => ['required', 'date', 'before_or_equal:'.$this->adultCutoffDate(), 'after_or_equal:'.$this->oldestBirthDate()],
+            'telefono' => ['required', 'string', 'regex:/^[0-9]{8}$/', 'not_regex:/^(\d)\1{7}$/'],
+            'email' => ['required', 'email:rfc', 'max:254', 'regex:/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/'],
+            'ciudad_residencia' => $this->cityRules(),
+            'password' => ['required', 'confirmed', 'max:72', Password::min(10)->letters()->mixedCase()->numbers()],
+        ];
+    }
+
+    private function cityRules(): array
+    {
+        return [
+            'required',
+            'string',
+            'min:3',
+            'max:100',
+            "regex:/^[\pL][\pL .'\-]{1,98}[\pL.]$/u",
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value)) {
+                    return;
+                }
+                $normalized = trim((string) preg_replace('/\s+/u', ' ', $value));
+                if (preg_match('/(\pL)\1{2,}/iu', $normalized)) {
+                    $fail('Ingresa una ciudad de residencia válida, sin letras repetidas (como "aaaa").');
+
+                    return;
+                }
+                $words = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                foreach ($words as $word) {
+                    $lettersOnly = (string) preg_replace('/[^\pL]/u', '', $word);
+                    if (mb_strlen($lettersOnly) < 2) {
+                        $fail('Ingresa un nombre de ciudad válido.');
+
+                        return;
+                    }
+                    $chars = preg_split('//u', mb_strtolower($lettersOnly), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if (count(array_unique($chars)) < 2 || ! preg_match('/[aeiouáéíóúü]/iu', $lettersOnly)) {
+                        $fail('Ingresa una ciudad de residencia real, sin secuencias de letras sin sentido.');
+
+                        return;
+                    }
+                }
+            },
+        ];
+    }
+
+    private function registrationMessages(): array
+    {
+        return [
+            'ci.required' => 'El documento de identidad (CI) es obligatorio.',
+            'ci.regex' => 'El CI debe tener entre 7 y 8 dígitos numéricos, sin letras ni espacios.',
+            'nombre_completo.required' => 'El nombre completo es obligatorio.',
+            'nombre_completo.min' => 'Ingresa tu nombre y apellido completo.',
+            'nombre_completo.regex' => 'El nombre completo solo puede contener letras y espacios.',
+            'fecha_nacimiento.required' => 'La fecha de nacimiento es obligatoria.',
+            'fecha_nacimiento.date' => 'Ingresa una fecha de nacimiento válida.',
+            'fecha_nacimiento.before_or_equal' => 'Debes ser mayor de 18 años para registrarte.',
+            'fecha_nacimiento.after_or_equal' => 'Ingresa una fecha de nacimiento válida.',
+            'telefono.required' => 'El teléfono es obligatorio.',
+            'telefono.regex' => 'El teléfono debe tener exactamente 8 dígitos numéricos, sin letras ni espacios.',
+            'telefono.not_regex' => 'Ingresa un número de teléfono real (no todos los dígitos iguales).',
+            'ciudad_residencia.required' => 'La ciudad de residencia es obligatoria.',
+            'ciudad_residencia.min' => 'Ingresa el nombre completo de tu ciudad de residencia.',
+            'ciudad_residencia.regex' => 'La ciudad de residencia solo puede contener letras y espacios.',
+            'email.required' => 'El correo electrónico es obligatorio.',
+            'email.email' => 'Ingresa un correo electrónico válido.',
+            'email.regex' => 'Ingresa un correo electrónico válido (ej. nombre@correo.com).',
+            'password.confirmed' => 'Las contraseñas no coinciden.',
+        ];
+    }
+
+    private function adultCutoffDate(): string
+    {
+        return now((string) config('database.connections.clinical.timezone', 'America/La_Paz'))
+            ->subYears(18)
+            ->toDateString();
+    }
+
+    private function oldestBirthDate(): string
+    {
+        return now((string) config('database.connections.clinical.timezone', 'America/La_Paz'))
+            ->subYears(120)
+            ->toDateString();
     }
 
     private function storeVerificationChallenge(Request $request, array $data): void

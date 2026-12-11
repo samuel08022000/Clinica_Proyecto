@@ -5,6 +5,15 @@
 @section('body_class', 'portal-page')
 
 @section('content')
+    @php
+        $phoneDisplay = $clinic['contact']['phone'] ?: '+591 78778387';
+        $whatsappDigits = preg_replace('/[^0-9]/', '', (string) ($clinic['contact']['whatsapp'] ?? $phoneDisplay));
+        if (strlen($whatsappDigits) === 8) {
+            $whatsappDigits = '591'.$whatsappDigits;
+        }
+        $whatsappUrl = 'https://wa.me/'.$whatsappDigits.'?text='.rawurlencode('Hola '.$clinic['identity']['short_name'].', quisiera consultar sobre citas médicas.');
+    @endphp
+
     <main id="contenido-principal">
         <div class="portal-shell">
             <aside class="visual-stage" aria-label="Ventana de reserva de citas">
@@ -143,21 +152,6 @@
                         </article>
                     </div>
                 </section>
-
-                <section class="portal-section access-section reveal-group" aria-labelledby="access-title">
-                    <div class="section-heading reveal">
-                        <h2 id="access-title">Un acceso para cada rol</h2>
-                        <p>Ingresa con tu cuenta para abrir el panel que te corresponde.</p>
-                    </div>
-
-                    <div class="role-lines" aria-label="Roles disponibles">
-                        <span class="reveal">Paciente</span>
-                        <span class="reveal">Secretaría</span>
-                        <span class="reveal">Médico</span>
-                        <span class="reveal">Administración</span>
-                    </div>
-                    <a class="button button--primary reveal" href="{{ route('login') }}">Iniciar sesión</a>
-                </section>
             </div>
         </div>
 
@@ -194,18 +188,14 @@
 
             <div class="contact-band__details reveal">
                 <h3>Contacto</h3>
-                @if ($clinic['contact']['phone'])
-                    <a href="tel:{{ preg_replace('/[^+0-9]/', '', $clinic['contact']['phone']) }}">{{ $clinic['contact']['phone'] }}</a>
-                @endif
+                <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">
+                    WhatsApp: {{ $phoneDisplay }}
+                </a>
                 @if ($clinic['contact']['email'])
                     <a href="mailto:{{ $clinic['contact']['email'] }}">{{ $clinic['contact']['email'] }}</a>
                 @endif
-                @if (! $clinic['contact']['phone'] && ! $clinic['contact']['email'])
-                    <p class="configuration-note">Consulta en recepción para obtener ayuda.</p>
-                @endif
                 @if ($clinic['contact']['address'] || $clinic['contact']['city'])
                     <p>{{ collect([$clinic['contact']['address'], $clinic['contact']['city']])->filter()->join(', ') }}</p>
-
                 @endif
             </div>
 

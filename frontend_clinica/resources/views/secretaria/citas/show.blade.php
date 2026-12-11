@@ -46,6 +46,12 @@
     <section class="a-stack"><h2>Recepción y asistencia</h2>
         <p>{{ $attendance['checkinRegistrado'] ? 'Llegada registrada: '.$attendance['horaLlegadaCheckin'] : 'No hay check-in registrado.' }}</p>
         <div class="a-actions">
+            @if(!empty($canConfirmTurn))
+                <form method="POST" action="{{ route('secretaria.citas.confirmar-turno', $appointment['codCit']) }}">
+                    @csrf
+                    <button type="submit" class="r-cal-confirm-btn"><x-admin.icon name="check" /><span>Confirmar turno (ventanilla)</span></button>
+                </form>
+            @endif
             <x-admin.button variant="secondary" :href="route('secretaria.citas.asistencia', $appointment['codCit'])">Consultar asistencia</x-admin.button>
             <x-admin.button variant="secondary" :href="route('secretaria.citas.acreditacion', $appointment['codCit'])">Consultar acreditación</x-admin.button>
             <x-admin.button variant="text" :href="route('secretaria.historial.show', $appointment['codPac'])">Historial del paciente</x-admin.button>

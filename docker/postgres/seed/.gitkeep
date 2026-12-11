@@ -1,0 +1,2 @@
+# Coloca aquí `clinica_dump.sql` si deseas inicializar Docker con los datos respaldados.
+# Si no existe `clinica_dump.sql`, el contenedor instalará automáticamente el esquema limpio (B9 -> V21).

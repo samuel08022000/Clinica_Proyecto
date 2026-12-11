@@ -17,6 +17,10 @@
         @case('person') <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/> @break
         @case('clock') <circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/> @break
         @case('emergency') <path d="M12 2 2 20h20L12 2Zm0 7v5m0 3h.01"/> @break
+        @case('check') <path d="m5 12.5 4.5 4.5L19 7.5"/> @break
+        @case('chevron-left') <path d="m15 6-6 6 6 6"/> @break
+        @case('chevron-right') <path d="m9 6 6 6-6 6"/> @break
+        @case('table') <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/> @break
         @default <path d="M5 12h14m-6-6 6 6-6 6"/>
     @endswitch
 </svg>

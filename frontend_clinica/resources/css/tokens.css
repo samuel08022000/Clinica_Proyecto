@@ -75,6 +75,50 @@
     --chart-tertiary: #4f799e;
     --chart-quaternary: #7993ab;
 
+    /* Secretary calendar tokens (AA contrast >= 4.5:1) */
+    --cal-cell-bg: #f8fafc;
+    --cal-cell-outside-bg: #e7edf3;
+    --cal-cell-weekend-bg: #eef3f8;
+    --cal-today-bg: #e4f0fc;
+    --cal-today-ring: #1d5fa7;
+    --cal-selected-bg: #dceafa;
+    --cal-now-line: #c4242a;
+
+    --cal-confirmed-bg: #e3f0ff;
+    --cal-confirmed-border: #9ec5f0;
+    --cal-confirmed-accent: #1d5fa7;
+    --cal-confirmed-ink: #113763;
+
+    --cal-waiting-bg: #dcf5ea;
+    --cal-waiting-border: #7ccba7;
+    --cal-waiting-accent: #137a4e;
+    --cal-waiting-ink: #0c462d;
+
+    --cal-inprogress-bg: #d8f3f5;
+    --cal-inprogress-border: #6ec4cc;
+    --cal-inprogress-accent: #0c6e7a;
+    --cal-inprogress-ink: #084047;
+
+    --cal-done-bg: #eaeff5;
+    --cal-done-border: #b8c7d8;
+    --cal-done-accent: #526880;
+    --cal-done-ink: #2b3d4f;
+
+    --cal-warning-bg: #fef2d6;
+    --cal-warning-border: #e3b55c;
+    --cal-warning-accent: #b46409;
+    --cal-warning-ink: #633404;
+
+    --cal-cancelled-bg: #fce8e9;
+    --cal-cancelled-border: #e39da1;
+    --cal-cancelled-accent: #b42b31;
+    --cal-cancelled-ink: #6e171b;
+
+    --cal-emergency-bg: #ffe3e5;
+    --cal-emergency-border: #df6a72;
+    --cal-emergency-accent: #b91c22;
+    --cal-emergency-ink: #680d12;
+
     /* Typography & rhythm */
     --font: 'Instrument Sans', 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
     --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
@@ -160,6 +204,50 @@
     --chart-secondary: #38b2bf;
     --chart-tertiary: #7ca3cc;
     --chart-quaternary: #9eb5cc;
+
+    /* Secretary calendar tokens (dark mode, AA contrast >= 4.5:1) */
+    --cal-cell-bg: #17202e;
+    --cal-cell-outside-bg: #111824;
+    --cal-cell-weekend-bg: #141c29;
+    --cal-today-bg: #182b44;
+    --cal-today-ring: #63a4f2;
+    --cal-selected-bg: #1e3554;
+    --cal-now-line: #f38186;
+
+    --cal-confirmed-bg: #162b45;
+    --cal-confirmed-border: #2e5684;
+    --cal-confirmed-accent: #63a4f2;
+    --cal-confirmed-ink: #dcecff;
+
+    --cal-waiting-bg: #123326;
+    --cal-waiting-border: #287052;
+    --cal-waiting-accent: #5ad49d;
+    --cal-waiting-ink: #d8f8e8;
+
+    --cal-inprogress-bg: #103238;
+    --cal-inprogress-border: #226e78;
+    --cal-inprogress-accent: #38c4d2;
+    --cal-inprogress-ink: #d4f7fa;
+
+    --cal-done-bg: #1f2836;
+    --cal-done-border: #3b4b61;
+    --cal-done-accent: #8fa5bd;
+    --cal-done-ink: #d2deea;
+
+    --cal-warning-bg: #332510;
+    --cal-warning-border: #75541f;
+    --cal-warning-accent: #f3be5c;
+    --cal-warning-ink: #fdecc8;
+
+    --cal-cancelled-bg: #36191e;
+    --cal-cancelled-border: #75333b;
+    --cal-cancelled-accent: #f38186;
+    --cal-cancelled-ink: #fbd9db;
+
+    --cal-emergency-bg: #3d1419;
+    --cal-emergency-border: #942b34;
+    --cal-emergency-accent: #ff6b72;
+    --cal-emergency-ink: #ffe0e2;
 
     --dialog-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / 0.55);
     --scrim: rgb(2 6 14 / 0.72);

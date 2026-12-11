@@ -450,17 +450,52 @@ class AdministrationService
 
     private function createSchedule(string $doctor, array $data): array
     {
-        $code = $this->transactions->run(function (Connection $db) use ($doctor, $data) {
+        $days = isset($data['diasSemana']) && is_array($data['diasSemana'])
+            ? array_values(array_unique(array_map('intval', $data['diasSemana'])))
+            : [(int) $data['diaSemana']];
+        sort($days);
+
+        $dayLabels = [
+            1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves',
+            5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo',
+        ];
+
+        $codes = $this->transactions->run(function (Connection $db) use ($doctor, $data, $days, $dayLabels) {
             $this->assertAdmin($db);
             $db->selectOne('SELECT bloquear_agenda_medico(?)', [$doctor]);
             if (! $db->table('medicos')->where('cod_med', $doctor)->where('estado', 'Activo')->exists()) {
                 throw new ClinicalOperationException(409, 'El médico no está activo.', 'MEDICO_INACTIVO');
             }
 
-            return $db->selectOne('INSERT INTO horarios(cod_med,dia_semana,hora_inicio,hora_fin,pausa_inicio,pausa_fin,estado) VALUES (?,?,?,?,NULLIF(?,\'\')::time,NULLIF(?,\'\')::time,\'Activo\') RETURNING cod_hor', [$doctor, $data['diaSemana'], $data['horaInicio'], $data['horaFin'], $data['pausaInicio'] ?? '', $data['pausaFin'] ?? ''])->cod_hor;
+            $inserted = [];
+            foreach ($days as $day) {
+                try {
+                    $inserted[] = $db->selectOne(
+                        'INSERT INTO horarios(cod_med,dia_semana,hora_inicio,hora_fin,pausa_inicio,pausa_fin,estado) VALUES (?,?,?,?,NULLIF(?,\'\')::time,NULLIF(?,\'\')::time,\'Activo\') RETURNING cod_hor',
+                        [$doctor, $day, $data['horaInicio'], $data['horaFin'], $data['pausaInicio'] ?? '', $data['pausaFin'] ?? '']
+                    )->cod_hor;
+                } catch (QueryException $error) {
+                    $safe = ClinicalSqlException::fromQuery($error);
+                    if (count($days) > 1) {
+                        $label = $dayLabels[$day] ?? ('Día '.$day);
+                        throw new ClinicalOperationException($safe->status, $label.': '.$safe->getMessage(), $safe->errorCode);
+                    }
+                    throw $safe;
+                }
+            }
+
+            return $inserted;
         }, 'admin.schedule.changed', ['action' => 'create']);
 
-        return collect($this->schedules($doctor))->firstWhere('codHor', $code);
+        $all = collect($this->schedules($doctor));
+        if (count($codes) === 1) {
+            return $all->firstWhere('codHor', $codes[0]);
+        }
+
+        return [
+            'horarios' => $all->whereIn('codHor', $codes)->values()->all(),
+            'cantidad' => count($codes),
+        ];
     }
 
     private function updateSchedule(string $code, array $data): array

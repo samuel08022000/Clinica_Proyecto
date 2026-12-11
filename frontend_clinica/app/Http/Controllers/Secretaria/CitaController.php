@@ -9,8 +9,11 @@ use App\Http\Requests\Secretaria\RescheduleRequest;
 use App\Http\Requests\Secretaria\ReservationBrowseRequest;
 use App\Services\Notifications\AppointmentNotificationService;
 use App\Support\AppointmentPresentation;
+use App\Support\SecretaryCalendarBuilder;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CitaController extends ReceptionController
@@ -19,7 +22,101 @@ class CitaController extends ReceptionController
     {
         $filters = $request->filters();
 
-        return view('secretaria.citas.index', ['page' => $this->read('citas', $filters), 'filters' => $filters]);
+        if (! $request->isCalendarMode()) {
+            return view('secretaria.citas.index', [
+                'mode' => 'tabla',
+                'page' => $this->read('citas', $filters),
+                'filters' => $filters,
+                'calendar' => null,
+                'specialties' => [],
+                'calendarFilters' => [],
+            ]);
+        }
+
+        $today = CarbonImmutable::now(SecretaryCalendarBuilder::TIMEZONE)->startOfDay();
+        $view = $request->calendarView();
+        $referenceRaw = $request->validated('fecha');
+        $reference = is_string($referenceRaw) && $referenceRaw !== ''
+            ? CarbonImmutable::createFromFormat('Y-m-d', $referenceRaw, SecretaryCalendarBuilder::TIMEZONE)->startOfDay()
+            : $today;
+
+        $selectedRaw = $request->validated('dia');
+        $selectedDay = is_string($selectedRaw) && $selectedRaw !== ''
+            ? CarbonImmutable::createFromFormat('Y-m-d', $selectedRaw, SecretaryCalendarBuilder::TIMEZONE)->startOfDay()
+            : ($view === 'dia' ? $reference : null);
+
+        $range = SecretaryCalendarBuilder::rangeFor($reference, $view);
+        $calendarFilters = $request->calendarFilters();
+
+        $query = array_filter([
+            'desde' => $range['desde'],
+            'hasta' => $range['hasta'],
+            'calendario' => 1,
+            'size' => 500,
+        ] + $calendarFilters, static fn ($value): bool => $value !== null && $value !== '');
+
+        $page = $this->read('citas', $query);
+
+        $clinicToday = isset($page['fechaClinica']) && is_string($page['fechaClinica'])
+            ? CarbonImmutable::createFromFormat('Y-m-d', $page['fechaClinica'], SecretaryCalendarBuilder::TIMEZONE)->startOfDay()
+            : $today;
+
+        $rawSpecialties = $this->read('especialidades');
+        $specialties = array_values(array_filter(
+            is_array($rawSpecialties) ? $rawSpecialties : [],
+            static fn ($item): bool => is_array($item) && isset($item['codEsp'], $item['nombreEspecialidad']),
+        ));
+
+        $calendar = SecretaryCalendarBuilder::build(
+            is_array($page['citas'] ?? null) ? $page['citas'] : [],
+            $reference,
+            $clinicToday,
+            $view,
+            $selectedDay,
+        );
+
+        return view('secretaria.citas.index', [
+            'mode' => 'calendario',
+            'page' => $page,
+            'filters' => $filters,
+            'calendar' => $calendar,
+            'specialties' => $specialties,
+            'calendarFilters' => $calendarFilters,
+        ]);
+    }
+
+    public function confirmTurn(Request $request, string $cita): RedirectResponse|JsonResponse
+    {
+        try {
+            $attendance = $this->write('citas/'.$cita.'/confirmar-turno', [], 'En Espera');
+        } catch (ClinicalOperationException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error' => $exception->errorCode,
+                ], $exception->status);
+            }
+
+            if (! in_array($exception->status, [400, 404, 409, 422, 502, 503], true)) {
+                throw $exception;
+            }
+
+            return back()
+                ->with('api_status', $exception->status)
+                ->withErrors(['api' => $exception->getMessage()]);
+        }
+
+        app(AppointmentNotificationService::class)->sendCheckinNotification($attendance['codCit']);
+
+        $message = 'Turno confirmado. El paciente pasó a En Espera.';
+        if ($request->expectsJson()) {
+            return response()->json($attendance + [
+                'estadoOperativo' => 'En Espera',
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function show(string $cita): View
@@ -86,7 +183,12 @@ class CitaController extends ReceptionController
         $appointment = $this->read('citas/'.$cita);
         $attendance = $this->read('citas/'.$cita.'/asistencia');
 
-        return compact('appointment', 'attendance') + ['canCancel' => AppointmentPresentation::canCancel($appointment, $attendance),
-            'canMarkAbsence' => AppointmentPresentation::canMarkAbsence($appointment, $attendance)];
+        return compact('appointment', 'attendance') + [
+            'canCancel' => AppointmentPresentation::canCancel($appointment, $attendance),
+            'canMarkAbsence' => AppointmentPresentation::canMarkAbsence($appointment, $attendance),
+            'canConfirmTurn' => $appointment['estado'] === 'Confirmada'
+                && ! ($attendance['checkinRegistrado'] ?? filled($attendance['horaLlegadaCheckin'] ?? null))
+                && ($appointment['fecha'] ?? '') === CarbonImmutable::now(SecretaryCalendarBuilder::TIMEZONE)->toDateString(),
+        ];
     }
 }

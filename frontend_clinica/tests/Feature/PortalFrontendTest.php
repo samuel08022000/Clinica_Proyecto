@@ -44,6 +44,12 @@ class PortalFrontendTest extends TestCase
             ->assertSee('href="'.route('login').'"', false)
             ->assertSee('href="'.route('register').'"', false)
             ->assertSee('aria-describedby="reservation-status"', false)
+            ->assertSee('https://wa.me/59178778387', false)
+            ->assertSee('78778387')
+            ->assertSee('07:00 – 21:30')
+            ->assertSee('09:00 – 13:00')
+            ->assertSee('clinicaprivada2027@gmail.com')
+            ->assertDontSee('Un acceso para cada rol')
             ->assertDontSee('data-demo-user');
     }
 

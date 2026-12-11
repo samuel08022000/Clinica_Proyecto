@@ -396,6 +396,53 @@ class AdministracionPanelTest extends TestCase
             ->assertOk()->assertSee($this->failureMessage)->assertSee('value="08:00"', false);
     }
 
+    public function test_schedule_create_supports_multiple_days_and_preserves_selection_on_conflict(): void
+    {
+        $this->admin()->from('/administracion/agendas/MED000001/horarios/crear')
+            ->post('/administracion/agendas/MED000001/horarios', [
+                'diasSemana' => ['5', '1', '3'],
+                'horaInicio' => '08:00',
+                'horaFin' => '12:00',
+            ])
+            ->assertRedirect('/administracion/agendas?medico=MED000001')
+            ->assertSessionHas('success', 'Se agregaron 3 horarios correctamente (Lunes, Miércoles, Viernes).')
+            ->assertSessionHasNoErrors();
+
+        $post = collect($this->recorded)->last(fn ($entry) => $entry['method'] === 'POST');
+        $this->assertSame('/administracion/medicos/MED000001/horarios', $post['path']);
+        $this->assertSame([1, 3, 5], $post['data']['diasSemana']);
+        $this->assertArrayNotHasKey('diaSemana', $post['data']);
+
+        $this->override = function (string $m) {
+            if ($m === 'POST') {
+                throw new ClinicalOperationException(409, 'Miércoles: El horario se superpone con uno existente.', 'SCHEDULE_CONFLICT');
+            }
+
+            return null;
+        };
+
+        $this->admin()->from('/administracion/agendas/MED000001/horarios/crear')
+            ->post('/administracion/agendas/MED000001/horarios', [
+                'diasSemana' => ['1', '3'],
+                'horaInicio' => '08:00',
+                'horaFin' => '12:00',
+            ])
+            ->assertRedirect('/administracion/agendas/MED000001/horarios/crear')
+            ->assertSessionHasErrors('api')
+            ->assertSessionHasInput('diasSemana', ['1', '3']);
+    }
+
+    public function test_schedule_create_requires_at_least_one_day(): void
+    {
+        $this->admin()->from('/administracion/agendas/MED000001/horarios/crear')
+            ->post('/administracion/agendas/MED000001/horarios', [
+                'horaInicio' => '08:00',
+                'horaFin' => '12:00',
+            ])
+            ->assertRedirect('/administracion/agendas/MED000001/horarios/crear')
+            ->assertSessionHasErrors('diasSemana');
+    }
+
     public function test_duplicate_sanction_conflict_retains_days_and_explanation(): void
     {
         $this->override = function (string $m) {

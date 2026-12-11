@@ -1,9 +1,11 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './ci-scanner.css';
 @import './administracion.css';
 @import './dashboard.css';
 @import './bitacoras.css';
 @import './secretaria.css';
+@import './secretaria-calendario.css';
 @import './medico.css';
 @import './paciente.css';
 @import './queue-tracking.css';
@@ -1087,9 +1089,15 @@ p {
     border-color: var(--brand-blue);
 }
 
-.field input:user-invalid {
+.field input:user-invalid,
+.field input[aria-invalid="true"] {
     border-color: var(--error);
     background: var(--error-surface);
+}
+
+.field__error[hidden],
+.alert[hidden] {
+    display: none;
 }
 
 .field input:disabled {
@@ -1307,7 +1315,7 @@ p {
 
 .step-progress__track span {
     display: block;
-    width: 33.333%;
+    width: 25%;
     height: 100%;
     background: var(--brand-blue);
     transition: width var(--transition-base);
@@ -1317,13 +1325,15 @@ p {
     display: grid;
     margin: 0.75rem 0 0;
     padding: 0;
+    gap: 0.35rem;
     color: var(--muted);
     font-size: var(--step-small);
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     list-style: none;
 }
 
-.step-progress li:nth-child(2) {
+.step-progress li:nth-child(2),
+.step-progress li:nth-child(3) {
     text-align: center;
 }
 
@@ -1334,6 +1344,18 @@ p {
 .step-progress li[aria-current='step'] {
     color: var(--ink);
     font-weight: 600;
+}
+
+.step-progress--two .step-progress__track span {
+    width: 50%;
+}
+
+.step-progress--two ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.step-progress--two li:nth-child(2) {
+    text-align: right;
 }
 
 .form-step {

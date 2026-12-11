@@ -170,6 +170,39 @@ final class GoogleAndPasswordRecoveryFlowTest extends TestCase
         $this->get('/registro')->assertOk()->assertSee('Registrarse con Google')->assertSee('aria-disabled="true"', false);
     }
 
+    #[Test]
+    public function google_registration_completion_page_includes_ci_scanner_and_enforces_verification(): void
+    {
+        $session = [
+            'google_registration_token' => 'test-continuation-token',
+            'google_registration_name' => 'Samuel Alcon T',
+            'google_registration_email' => 'samuel@example.invalid',
+        ];
+
+        $this->withSession($session)
+            ->get('/registro/google/completar')
+            ->assertOk()
+            ->assertSee('Completa tu perfil de paciente')
+            ->assertSee('data-ci-scanner', false)
+            ->assertSee('data-ci-side-tab="anverso"', false)
+            ->assertSee('data-ci-side-tab="reverso"', false)
+            ->assertSee('data-ci-side-tab="selfie"', false)
+            ->assertSee('data-ci-reset', false)
+            ->assertSee('name="require_ci_verification" value="1"', false);
+
+        $this->withSession($session)
+            ->from('/registro/google/completar')
+            ->post('/registro/google/completar', [
+                'require_ci_verification' => '1',
+                'ci' => '7845123',
+                'fecha_nacimiento' => '1998-05-10',
+                'telefono' => '78778387',
+                'ciudad_residencia' => 'La Paz',
+            ])
+            ->assertRedirect('/registro/google/completar')
+            ->assertSessionHasErrors('ci_verification');
+    }
+
     private function configureGoogle(): void
     {
         config(['clinic.features.google_oauth' => true,

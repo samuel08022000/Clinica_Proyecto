@@ -18,6 +18,7 @@ abstract class AdminRequest extends FormRequest
             'password' => 'contraseña', 'telefono' => 'teléfono', 'matriculaProfesional' => 'matrícula profesional',
             'codigosEspecialidades' => 'especialidades', 'nombreEspecialidad' => 'nombre de especialidad',
             'duracionConsultaMin' => 'duración de consulta', 'diaSemana' => 'día de la semana',
+            'diasSemana' => 'días de atención', 'diasSemana.*' => 'día de atención',
             'horaInicio' => 'hora de inicio', 'horaFin' => 'hora de fin',
             'pausaInicio' => 'inicio de descanso', 'pausaFin' => 'fin de descanso',
             'fechaBloqueo' => 'fecha del bloqueo', 'motivo' => 'motivo', 'dias' => 'días',

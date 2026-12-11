@@ -78,6 +78,9 @@ class ReceptionService
         if ($method === 'POST' && preg_match('#^citas/([A-Za-z0-9]+)/reprogramar$#', $path, $m)) {
             return $this->reschedule($m[1], $data);
         }
+        if ($method === 'POST' && preg_match('#^citas/([A-Za-z0-9]+)/confirmar-turno$#', $path, $m)) {
+            return $this->confirmTurn($m[1]);
+        }
         if ($method === 'GET' && preg_match('#^citas/([A-Za-z0-9]+)$#', $path, $m)) {
             return $this->appointment($m[1]);
         }
@@ -219,11 +222,23 @@ class ReceptionService
 
     private function appointments(array $filters, bool $history): array
     {
-        $page = (int) ($filters['page'] ?? 0);
-        $size = (int) ($filters['size'] ?? 20);
+        $calendarMode = ! $history && ! empty($filters['calendario']);
+        $page = $calendarMode ? 0 : (int) ($filters['page'] ?? 0);
+        $size = $calendarMode
+            ? min(500, max(1, (int) ($filters['size'] ?? 500)))
+            : (int) ($filters['size'] ?? 20);
+
         $sql = $this->historySql();
+        if ($calendarMode) {
+            $sql = str_replace(
+                ' FROM v_historial_citas h ',
+                ',cita_admite_checkin(h.cod_cit) AS "admiteCheckin" FROM v_historial_citas h ',
+                $sql,
+            );
+        }
+
         $bindings = [];
-        foreach (['codPac' => 'h.cod_pac', 'codMed' => 'h.cod_med'] as $key => $column) {
+        foreach (['codPac' => 'h.cod_pac', 'codMed' => 'h.cod_med', 'codEsp' => 'h.cod_esp'] as $key => $column) {
             if (filled($filters[$key] ?? null)) {
                 $sql .= " AND $column=?";
                 $bindings[] = $filters[$key];
@@ -256,7 +271,12 @@ class ReceptionService
         $rows = self::rows($this->db()->select($sql.' ORDER BY h.fecha,h.hora_inicio,h.cod_cit LIMIT ? OFFSET ?', $bindings));
         $more = count($rows) > $size;
 
-        return ['citas' => array_slice($rows, 0, $size), 'page' => $page, 'size' => $size, 'hayMas' => $more];
+        $result = ['citas' => array_slice($rows, 0, $size), 'page' => $page, 'size' => $size, 'hayMas' => $more];
+        if ($calendarMode) {
+            $result['fechaClinica'] = (string) $this->db()->scalar('SELECT fecha_clinica()::text');
+        }
+
+        return $result;
     }
 
     private function appointment(string $code): array
@@ -353,6 +373,50 @@ class ReceptionService
         }, 'reception.appointment.checked_in', []);
 
         return $this->attendance($code);
+    }
+
+    private function confirmTurn(string $code): array
+    {
+        $user = $this->roles->require('ROL002');
+        $confirmedCode = $this->transactions->run(function (Connection $db) use ($code, $user) {
+            $secretary = $this->assertSecretary($db, $user->cod_usu);
+
+            $row = $db->selectOne(
+                'SELECT c.cod_cit AS "codCit", c.fecha, c.estado, c.hora_llegada_checkin AS "horaLlegadaCheckin",
+                        (c.fecha = fecha_clinica()) AS "esHoy", cita_admite_checkin(c.cod_cit) AS "admiteCheckin"
+                 FROM citas c
+                 WHERE c.cod_cit = ?',
+                [$code],
+            );
+            if (! $row) {
+                self::missing('La cita solicitada no existe.');
+            }
+            if ($row->estado === 'En Espera' || $row->horaLlegadaCheckin !== null) {
+                throw new ClinicalOperationException(409, 'La llegada de este paciente ya está registrada.', 'CHECKIN_DUPLICADO');
+            }
+            if ($row->estado !== 'Confirmada') {
+                throw new ClinicalOperationException(409, 'Esta cita está '.$row->estado.' y no admite confirmación de turno.', 'ESTADO_INCOMPATIBLE');
+            }
+            if (! $row->esHoy) {
+                throw new ClinicalOperationException(409, 'Esta cita corresponde al '.$row->fecha.'. Solo se puede confirmar el turno el día de la cita.', 'OTRA_FECHA');
+            }
+            if (! $row->admiteCheckin) {
+                throw new ClinicalOperationException(409, 'La cita no admite confirmación de turno: revisa los bloqueos de agenda.', 'CHECKIN_NO_DISPONIBLE');
+            }
+
+            $hasDeskCheckin = $db->scalar("SELECT to_regprocedure('public.registrar_checkin_ventanilla(text,text)') IS NOT NULL");
+            if (! $hasDeskCheckin) {
+                throw new ClinicalOperationException(
+                    503,
+                    'La confirmación presencial desde calendario requiere aplicar la actualización V22 de PostgreSQL. Mientras tanto, usa Check-in QR.',
+                    'MIGRACION_V22_PENDIENTE',
+                );
+            }
+
+            return $db->scalar('SELECT public.registrar_checkin_ventanilla(?,?)', [$code, $secretary]);
+        }, 'reception.appointment.turn_confirmed', ['entity_id' => $code]);
+
+        return $this->attendance($confirmedCode);
     }
 
     private function cancel(string $code, array $data): array

@@ -107,3 +107,76 @@ document.querySelectorAll('[data-agenda-filters]').forEach((form) => {
         if (status) status.textContent = 'Consultando la agenda del profesional…';
     });
 });
+
+// Multi-day schedule selector: presets, live summary, and selection guard.
+document.querySelectorAll('[data-day-picker]').forEach((picker) => {
+    const checkboxes = [...picker.querySelectorAll('input[type="checkbox"][name="diasSemana[]"]')];
+    const presets = [...picker.querySelectorAll('[data-day-preset]')];
+    const summary = picker.querySelector('[data-day-summary]');
+    const form = picker.closest('form');
+    const submitButton = form?.querySelector('[data-day-submit]');
+
+    const getSelected = () => checkboxes.filter((box) => box.checked);
+
+    const syncUI = () => {
+        const selected = getSelected();
+        const selectedValues = selected.map((box) => box.value).join(',');
+
+        checkboxes.forEach((box) => {
+            box.closest('.a-day-chip')?.classList.toggle('is-selected', box.checked);
+            if (selected.length > 0) {
+                box.removeAttribute('aria-invalid');
+            }
+        });
+
+        presets.forEach((btn) => {
+            const target = btn.dataset.dayPreset ?? '';
+            btn.classList.toggle('is-active', target !== '' && target === selectedValues);
+        });
+
+        if (summary) {
+            if (selected.length === 0) {
+                summary.textContent = 'Selecciona al menos un día para aplicar este horario.';
+                summary.classList.remove('has-selection');
+            } else {
+                const names = selected.map((box) => box.dataset.dayName || box.value).join(', ');
+                const label = selected.length === 1 ? 'día seleccionado' : 'días seleccionados';
+                summary.textContent = `${selected.length} ${label}: ${names}.`;
+                summary.classList.add('has-selection');
+            }
+        }
+
+        if (submitButton) {
+            submitButton.textContent = selected.length > 1
+                ? `Guardar ${selected.length} horarios`
+                : 'Guardar horario';
+        }
+    };
+
+    presets.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const values = (btn.dataset.dayPreset || '').split(',').filter(Boolean);
+            checkboxes.forEach((box) => {
+                box.checked = values.includes(box.value);
+            });
+            syncUI();
+        });
+    });
+
+    checkboxes.forEach((box) => box.addEventListener('change', syncUI));
+
+    form?.addEventListener('submit', (event) => {
+        if (getSelected().length === 0) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (summary) {
+                summary.textContent = 'Debes marcar al menos un día de atención antes de guardar.';
+                summary.classList.remove('has-selection');
+            }
+            checkboxes.forEach((box) => box.setAttribute('aria-invalid', 'true'));
+            checkboxes[0]?.focus();
+        }
+    }, true);
+
+    syncUI();
+});
